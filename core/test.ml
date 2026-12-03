@@ -200,12 +200,12 @@ let call ?(now = Ptime.epoch) ?(peer = "127.0.0.1") ?proxied ?proxy_header
           Buffer.contents b
       (* What the wire would carry: no byte past the length it said. *)
       | Wire.Counted (n, stream) ->
-          let b = Buffer.create (min n part_bytes) in
+          let b = Buffer.create (Int.min n part_bytes) in
           ignore
             (stream.produce (fun s ->
                  let room = n - Buffer.length b in
                  Buffer.add_string b
-                   (String.sub s 0 (min room (String.length s)));
+                   (String.sub s 0 (Int.min room (String.length s)));
                  if String.length s > room then Error Response.Gone else Ok ())
               : (unit, Response.gone) result);
           Buffer.contents b);
@@ -394,7 +394,12 @@ let events ?(now = Ptime.epoch) ?(headers = []) ?(meth = `GET) ?body app target
         {
           status = Status.of_int (Status.to_int wire.status);
           headers = wire.headers;
-          body = (match wire.body with Wire.Bytes s -> s | _ -> "");
+          body =
+            (match wire.body with
+            | Wire.Bytes s -> s
+            | Wire.Nothing | Wire.Chunks _ | Wire.Counted _ | Wire.Until_close _
+            | Wire.Connection _ ->
+                "");
         }
 
 type websocket_error = Refused of response | Ended of Websocket.error
@@ -467,7 +472,12 @@ let websocket ?(now = Ptime.epoch) ?(headers = []) app protocol target f =
            {
              status = Status.of_int (Status.to_int wire.status);
              headers = wire.headers;
-             body = (match wire.body with Wire.Bytes s -> s | _ -> "");
+             body =
+               (match wire.body with
+               | Wire.Bytes s -> s
+               | Wire.Nothing | Wire.Chunks _ | Wire.Counted _
+               | Wire.Until_close _ | Wire.Connection _ ->
+                   "");
            })
 
 let header r name =

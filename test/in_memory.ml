@@ -40,7 +40,7 @@ module Pipe = struct
   let rec read t buf =
     let have = Buffer.length t.pending in
     if have > 0 then begin
-      let n = min have (Cstruct.length buf) in
+      let n = Int.min have (Cstruct.length buf) in
       Cstruct.blit_from_string (Buffer.sub t.pending 0 n) 0 buf 0 n;
       let rest = Buffer.sub t.pending n (have - n) in
       Buffer.clear t.pending;
@@ -60,7 +60,7 @@ module Pipe = struct
     else
       let room = capacity - Buffer.length t.pending in
       if room > 0 then begin
-        let n = min room (Cstruct.lenv bufs) in
+        let n = Int.min room (Cstruct.lenv bufs) in
         Buffer.add_string t.pending
           (Cstruct.to_string ~len:n (Cstruct.concat bufs));
         Eio.Condition.broadcast t.changed;

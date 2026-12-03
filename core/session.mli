@@ -1,6 +1,9 @@
 (** Sessions kept on the server: a visit's data in a store, and a cookie that
     holds only its id.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/cookies.md].
+
     {[
     let session =
       Spindle.Session.create

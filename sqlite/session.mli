@@ -1,5 +1,8 @@
 (** Sessions in a table of the application's database ({!Spindle.Session}).
 
+    Its documents, a page for each part:
+    [$(opam var spindle-sqlite:doc)/llms.txt].
+
     {[
     let session =
       Spindle.Session.create

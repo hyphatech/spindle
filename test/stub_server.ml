@@ -76,7 +76,11 @@ let listen ~sw ~net =
                        {
                          meth = head.meth;
                          path = Uri.path uri;
-                         query = Uri.query uri;
+                         query =
+                           Uri.query uri
+                           [@litany.allow
+                             "restricted-dependency: the stub is a server of \
+                              its own, with no router to decode a query"];
                          headers = head.headers;
                          body;
                        });

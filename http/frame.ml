@@ -70,7 +70,7 @@ let read_payload r h ~on_piece buf =
   let rec go at =
     if at < h.length then (
       R.ensure r 1;
-      let n = min (h.length - at) (R.buffered_bytes r) in
+      let n = Int.min (h.length - at) (R.buffered_bytes r) in
       let piece = R.take n r in
       Buffer.add_string buf
         (match h.mask with None -> piece | Some m -> apply_mask m ~at piece);
@@ -96,7 +96,7 @@ let write w ?mask ~fin opcode payload ~flush =
     W.BE.uint64 w (Int64.of_int length));
   Option.iter (W.string w) mask;
   let rec go at =
-    let n = min write_piece_bytes (length - at) in
+    let n = Int.min write_piece_bytes (length - at) in
     let s = String.sub payload at n in
     W.string w (match mask with None -> s | Some m -> apply_mask m ~at s);
     match flush () with

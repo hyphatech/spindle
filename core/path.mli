@@ -1,6 +1,8 @@
 (** Paths: which URLs a route answers, and the names and types of their
     parameters.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     {[
     let user_id = Path.int "user_id"
     let posts = Path.(s "users" / user_id / s "posts")

@@ -720,7 +720,7 @@ let test_a_peer_reading_slowly_is_sent_the_whole_message () =
       Eio.Time.Mono.sleep_span clock Mtime.Span.(500 * ms);
       match
         Eio.Buf_read.take
-          (min 1024 (String.length payload - Buffer.length taken))
+          (Int.min 1024 (String.length payload - Buffer.length taken))
           r
       with
       | piece ->

@@ -283,7 +283,7 @@ module Request = struct
                 [ '/'; '?'; '#' ]
             with
             | [] -> String.length rest
-            | ends -> List.fold_left min (String.length rest) ends
+            | ends -> List.fold_left Int.min (String.length rest) ends
           in
           let authority = String.sub rest 0 stop in
           if String.contains authority '@' then

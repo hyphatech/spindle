@@ -27,7 +27,7 @@ module Pieces = struct
     match t.left with
     | [] -> raise End_of_file
     | p :: rest ->
-        let n = min (String.length p) (Cstruct.length buf) in
+        let n = Int.min (String.length p) (Cstruct.length buf) in
         Cstruct.blit_from_string p 0 buf 0 n;
         t.left <-
           (if n = String.length p then rest
@@ -548,7 +548,7 @@ module Stalling = struct
       Eio.Promise.await t.go_on;
       t.left <- max_int);
     let s = Cstruct.to_string (Cstruct.concat bufs) in
-    let n = min t.left (String.length s) in
+    let n = Int.min t.left (String.length s) in
     Buffer.add_string t.taken (String.sub s 0 n);
     t.left <- t.left - n;
     n
@@ -875,7 +875,7 @@ module Script = struct
         t.left <- Some [];
         Eio.Fiber.await_cancel ()
     | p :: rest ->
-        let n = min (String.length p) (Cstruct.length buf) in
+        let n = Int.min (String.length p) (Cstruct.length buf) in
         Cstruct.blit_from_string p 0 buf 0 n;
         t.left <-
           Some
@@ -1048,7 +1048,7 @@ let check_client_handshake r delivery =
 
 module G = QCheck.Gen
 
-let gen_cuts n = G.(list_size (int_bound 8) (int_bound (max 1 n)))
+let gen_cuts n = G.(list_size (int_bound 8) (int_bound (Int.max 1 n)))
 
 let test_every_row_holds_at_any_cut () =
   let rows = Array.of_list server_rows in

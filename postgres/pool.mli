@@ -1,6 +1,9 @@
 (** Connections, made up front and borrowed one at a time: the Postgres
     backend's pool ([Rowtype_postgres.Pool]), each connection bounded as
-    {!Spindle_postgres.connect} bounds one, and a transaction on a borrow. *)
+    {!Spindle_postgres.connect} bounds one, and a transaction on a borrow.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-postgres:doc)/llms.txt]. *)
 
 type t
 

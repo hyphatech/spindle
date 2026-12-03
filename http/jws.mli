@@ -3,6 +3,9 @@
     ES256 or EdDSA. No other algorithm is checked: ["none"] signs nothing, and
     an HMAC's key is a secret both ends hold, which a public key set never is.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     let* jws = Jws.of_string token in
     let* payload = Jws.verify jws ~keys in

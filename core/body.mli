@@ -1,6 +1,8 @@
 (** A request body read as it arrives: what {!Spindle.body_stream} hands a
     route, for a body too large to hold -- an upload.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     {[
     let rec save file body =
       let* part = Spindle.Body.read body in

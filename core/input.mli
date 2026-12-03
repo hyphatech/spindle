@@ -2,7 +2,9 @@
     parameter, told apart only by where its text comes from, each read by its
     wiretype description as [Wiretype.of_text] reads one. {!Query}, {!Header},
     the cookie inputs and {!Spindle.param} are built on this, and nothing
-    outside the library reaches it. *)
+    outside the library reaches it.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type source
 

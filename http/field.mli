@@ -1,6 +1,9 @@
 (** The field grammar every message shares: RFC 9110's tokens, a field line
     split and checked, a list field's elements, and a field found by name.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     Both readers and the writer use this module and no grammar of their own, so
     what one of them refuses the others cannot let through. *)
 

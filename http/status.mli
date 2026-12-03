@@ -1,5 +1,8 @@
 (** The statuses a handler may answer with.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     Every status RFC 9110 §15 defines is a constructor, and so are those of RFC
     6585, 7725, 8297 and 8470 -- [`Precondition_required], [`Too_many_requests],
     [`Request_header_fields_too_large], [`Network_authentication_required],

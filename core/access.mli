@@ -1,5 +1,8 @@
 (** Who may do what: a policy decides, a dependency enforces.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/access.md].
+
     A policy is a function of the caller, an action and the object it is done
     to, written in OCaml beside the routes it guards. A route reaches a guarded
     object only through {!can}, which loads it, asks the policy, and hands the

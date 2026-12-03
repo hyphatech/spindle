@@ -4,6 +4,8 @@
     cannot return anything else, and it is known without running the route --
     which is how the API's document is written.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     {[
     Spindle.get Path.(s "users" / user_id) (Returns.json user_json)
       (let+ id = Spindle.param user_id in find_user id)

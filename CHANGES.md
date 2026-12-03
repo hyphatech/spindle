@@ -1,5 +1,13 @@
 # Changes
 
+## 0.15.2 (2026-12-03)
+
+- `Spindle_client` keeps the backtrace of an exception it closes a
+  connection on, where closing could overwrite it.
+- Every package installs the documentation for agents, `llms.txt` and every
+  page, in `$(opam var <package>:doc)`, and every interface it installs
+  names its page there, or `llms.txt`. The README's *With an agent* says so.
+
 ## 0.15.1 (2026-11-22)
 
 - spindle installs its documentation for agents: each page of the site as

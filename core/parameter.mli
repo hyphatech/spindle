@@ -1,7 +1,9 @@
 (** A text input's description -- a path segment's, a query parameter's, a
     header's, a cookie's, a form's field's -- as the router, the readers and the
     document see it: what [Wiretype.Schema.walk] says of it, and its kind's
-    name. Nothing outside the library reaches it. *)
+    name. Nothing outside the library reaches it.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 val schema : 'a Wiretype.t -> Wiretype.Schema.t
 (** What a request's input is, walked as a body read from a request is. *)

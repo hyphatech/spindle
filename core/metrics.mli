@@ -2,6 +2,9 @@
     histograms, each with a fixed list of label names, registered on a registry
     the application makes and passes where it serves --
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/metrics.md].
+
     {[
     let metrics = Spindle.Metrics.create ()
 

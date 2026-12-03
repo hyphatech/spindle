@@ -41,8 +41,10 @@ let parse = G.parse ~what:"a Range value" specifier
 
 let satisfy ~length = function
   | From first when first < length -> Some (first, length - 1)
-  | Span (first, last) when first < length -> Some (first, min last (length - 1))
-  | Suffix n when n > 0 && length > 0 -> Some (max 0 (length - n), length - 1)
+  | Span (first, last) when first < length ->
+      Some (first, Int.min last (length - 1))
+  | Suffix n when n > 0 && length > 0 ->
+      Some (Int.max 0 (length - n), length - 1)
   | From _ | Span _ | Suffix _ -> None
 
 let content_range ~first ~last ~length =

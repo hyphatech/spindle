@@ -1,5 +1,7 @@
 (** Wake-ups, one per key: "look at this again after so long".
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     Setting a key again supersedes what was set before: the earlier wake-up's
     fiber is cancelled, not left asleep, and a key is forgotten once it has
     fired or been cancelled -- so a table of alarms holds only what is still to

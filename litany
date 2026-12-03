@@ -1,0 +1,230 @@
+; Hypha's lint set, as litany holds it. Every Hypha repository's litany file
+; selects each rule here and keeps each forbid as it is written here; what is
+; the repository's own -- a forbid more, a per-path -- is added with its
+; reason. Hypha's OCAML.md says what each rule is for.
+
+(litany-config 1)
+
+(lint
+ (select default)
+ (extend
+  unsafe-partial-stdlib
+  unsafe-obj-magic
+  untyped-ignore
+  ignored-result
+  wildcard-over-owned-variant
+  open-of-ordinary-module
+  restricted-dependency))
+
+(rule restricted-dependency
+ ; Refused in every file.
+ (forbid Stdlib.failwith
+  (use "a result; a test that raises on purpose declares its own exception"))
+ (forbid Stdlib.compare
+  (use "the type's own comparison: Int.compare, String.compare"))
+ (forbid Stdlib.min
+  (use "the type's own: Int.min, Float.min"))
+ (forbid Stdlib.max
+  (use "the type's own: Int.max, Float.max"))
+ (forbid Unix.time
+  (use "the clock the caller gives, read as a Ptime.t"))
+ (forbid Unix.gettimeofday
+  (use "the clock the caller gives, read as a Ptime.t"))
+ (forbid Stdlib.Sys.time
+  (use "Eio.Time.Mono.now, for time that has passed"))
+ (forbid Unix.sleep
+  (use "Eio.Time.Mono.sleep_span"))
+ (forbid Unix.alarm
+  (use "Eio.Time.Timeout.v"))
+ (forbid Unix.setitimer
+  (use "Eio.Time.Timeout.v"))
+ (forbid Unix.getitimer
+  (use "Eio.Time.Mono.now"))
+ (forbid Eio_unix.sleep
+  (use "Eio.Time.Mono.sleep_span"))
+ (forbid Eio.Time.sleep
+  (use "Eio.Time.Mono.sleep_span"))
+ (forbid Eio.Time.sleep_until
+  (use "Eio.Time.Mono.sleep_span, over the span from now to the instant"))
+ (forbid Eio.Time.with_timeout
+  (use "Eio.Time.Timeout.v, given an Mtime.Span.t"))
+ (forbid Eio.Time.with_timeout_exn
+  (use "Eio.Time.Timeout.v, given an Mtime.Span.t"))
+ (forbid Eio.Time.Timeout.seconds
+  (use "Eio.Time.Timeout.v, given an Mtime.Span.t"))
+ (forbid Eio.Time.Mono.sleep
+  (use "Eio.Time.Mono.sleep_span"))
+ (forbid Uri.query
+  (use "what the router decoded and validated"))
+ (forbid Uri.get_query_param
+  (use "what the router decoded and validated"))
+ ; Refused outside a library's clock module.
+ (forbid Eio.Time.now
+  (use "the library's instant.ml, which gives a Ptime.t")
+  (except **/instant.ml))
+ (forbid Unix.sleepf
+  (use "the library's instant.ml, which takes an Mtime.Span.t")
+  (except **/instant.ml))
+ ; Refused in a library: a program, a test and an example own their process,
+ ; wherever in the tree its bin/, test/, examples/ or bench/ is.
+ (forbid Stdlib.Sys.getenv
+  (use "a value the executable read at startup and passed in")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Sys.getenv_opt
+  (use "a value the executable read at startup and passed in")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Unix.getenv
+  (use "a value the executable read at startup and passed in")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Unix.environment
+  (use "a value the executable read at startup and passed in")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Unix.putenv
+  (use "an argument: a library sets no global state")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Sys.argv
+  (use "a value the executable read at startup and passed in")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Sys.signal
+  (use "the executable: it owns the process's signals")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Sys.set_signal
+  (use "the executable: it owns the process's signals")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Sys.chdir
+  (use "a directory capability the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Sys.command
+  (use "Eio.Process, on the process manager the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.at_exit
+  (use "Eio.Switch.on_release, on the switch the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Random.self_init
+  (use "a Random.State.t, or the secure random source the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Random.init
+  (use "a Random.State.t, or the secure random source the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Logs.set_reporter
+  (use "the executable: it configures the log reporter")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Logs.set_level
+  (use "the executable: it configures the log level")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.print_string
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.print_endline
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.print_bytes
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.print_char
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.print_int
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.print_float
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.print_newline
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.prerr_string
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.prerr_endline
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.prerr_bytes
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.prerr_char
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.prerr_int
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.prerr_float
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.prerr_newline
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.stdout
+  (use "a sink the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.stderr
+  (use "a sink the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Printf.printf
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Printf.eprintf
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Format.printf
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Format.eprintf
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Format.print_string
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Format.std_formatter
+  (use "a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Stdlib.Format.err_formatter
+  (use "a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Fmt.pr
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Fmt.epr
+  (use "a log on the library's own source, or a formatter the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Eio_main.run
+  (use "the env, switch or capability the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Ptime_clock.now
+  (use "the clock or ~now the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Mtime_clock.now
+  (use "the clock the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Mtime_clock.elapsed
+  (use "the clock the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Mtime_clock.counter
+  (use "the clock the caller gives")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ ; Refused in a Melange library: the console is the page's.
+ (forbid Js.log
+  (use "a value returned to the caller")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Js.log2
+  (use "a value returned to the caller")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Js.log3
+  (use "a value returned to the caller")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Js.log4
+  (use "a value returned to the caller")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Js.logMany
+  (use "a value returned to the caller")
+  (except **/bin/** **/test/** **/examples/** **/bench/**))
+ (forbid Js.Console
+  (use "a value returned to the caller")
+  (except **/bin/** **/test/** **/examples/** **/bench/**)))
+
+; Spindle's own.
+
+(per-path
+ (paths cli/**)
+ (ignore restricted-dependency suspicious-exit-in-library)
+ (reason "spindle-cli is a command line: it prints its answer and its errors and exits with its status"))

@@ -187,6 +187,11 @@
    (and
     :with-dev-setup
     (= 0.29.0)))
+  (hypha-litany
+   (and
+    :with-dev-setup
+    (>= 1.3.0)
+    (< 2.0.0)))
   ; The renderers the page examples are written with: a page is a string
   ; to Spindle, so none of them is a dependency of the framework.
   (htmlit

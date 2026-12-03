@@ -1,6 +1,9 @@
 (** Byte ranges, as RFC 9110 §14 writes them: a request's [Range], and the
     [Content-Range] of an answer to one.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Range.parse "bytes=0-499, -500" = Ok (Bytes [ Span (0, 499); Suffix 500 ])
     Range.satisfy ~length:1000 (Suffix 500) = Some (500, 999)

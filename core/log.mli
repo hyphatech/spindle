@@ -1,6 +1,9 @@
 (** Logging: one line per event, on stderr, through
     {{:https://erratique.ch/software/logs}logs}.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/tutorial/logging.md].
+
     Every library that logs through [logs] lands here too, so a line from TLS
     arrives beside a line from the application in the same shape. A line inside
     a request carries that request's id; a fiber the request forks inherits it,

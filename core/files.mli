@@ -1,6 +1,8 @@
 (** A directory served from disk as it is when a request arrives: uploads,
     generated reports, anything that changes while the server runs.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     {[
     Spindle.serve env
       (routes @ [ Spindle.Files.directory ~at:Path.(s "uploads") "var/uploads" ])

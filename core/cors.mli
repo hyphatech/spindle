@@ -3,6 +3,9 @@
     given, and a route's own in place of it where the route gives one
     ({!Route.maker}'s [cors]). A route the policy it has allows is covered.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/cookies.md].
+
     {[
     let app_site =
       Spindle.Cors.origins ~credentials:true [ "https://app.example.com" ]

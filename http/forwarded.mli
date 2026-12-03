@@ -2,6 +2,9 @@
     what it saw -- who asked it, on which of its interfaces, for which host,
     over which protocol.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Forwarded.parse {|for=192.0.2.60;proto=https, for="[2001:db8::1]:47011"|}
     ]}

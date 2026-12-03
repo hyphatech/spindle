@@ -2,6 +2,9 @@
     the W3C trace {!Log} already carries, so a server, the calls it makes and
     the statements it runs are one trace.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     Nothing is recorded unless an {!type-exporter} is given where the request
     begins, and the trace is kept: a trace begun here at the exporter's ratio,
     one joined from a caller as the caller's [traceparent] says. Everything else

@@ -1,6 +1,8 @@
 (** Server-Sent Events, declared: what a stream may send, by name and
     description, and each event made from its declaration.
 
+    Its page, with its examples: [$(opam var spindle:doc)/pages/guide/sse.md].
+
     {[
     type room
 

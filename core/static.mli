@@ -1,5 +1,8 @@
 (** A directory of files -- a built site, its assets -- served by the process.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/tutorial/static-files.md].
+
     {[
     Spindle.serve env (routes @ [ Spindle.Static.directory "dist" ])
     ]}

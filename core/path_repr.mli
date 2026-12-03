@@ -1,5 +1,7 @@
 (** A path as the framework reads it: its segments and each parameter's
-    description. What {!Path} is, underneath, and what the router matches. *)
+    description. What {!Path} is, underneath, and what the router matches.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type unparsed =
   | Invalid

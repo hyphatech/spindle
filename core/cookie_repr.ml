@@ -144,7 +144,7 @@ let decode s =
 let make ?path ?max_age_s ?http_only ?same_site n v =
   let max_age =
     match (max_age_s, n.age) with
-    | Some a, Some b -> Some (min a b)
+    | Some a, Some b -> Some (Int.min a b)
     | Some a, None | None, Some a -> Some a
     | None, None -> None
   in

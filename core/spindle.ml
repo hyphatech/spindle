@@ -236,9 +236,18 @@ let serve ?(port = 8080) ?host ?domains ?resources ?middleware ?refuses
      or written to stderr where the program set no log up, since Logs drops
      every line until a reporter is set. *)
   let stop_because why =
-    if Logs.reporter () == Logs.nop_reporter then prerr_endline why
+    if Logs.reporter () == Logs.nop_reporter then
+      (prerr_endline
+      [@litany.allow
+        "restricted-dependency: Logs drops every line until a reporter is set, \
+         so the reason a server stops is written to stderr"])
+        why
     else L.err (fun f -> f "%s" why);
-    exit 1
+    (exit
+    [@litany.allow
+      "suspicious-exit-in-library: a server that cannot start is stopped where \
+       an orchestrator sees it, as Spindle.serve's .mli says"])
+      1
   in
   let instance =
     match
@@ -264,7 +273,11 @@ let serve ?(port = 8080) ?host ?domains ?resources ?middleware ?refuses
       else Printf.sprintf "%s:%d" host port
     in
     Option.value ready ~default:(fun where ->
-        Printf.printf "Listening on http://%s (%s)\n%!" authority where)
+        (Printf.printf
+        [@litany.allow
+          "restricted-dependency: Spindle.serve prints the address it listens \
+           on unless given ?ready, as its .mli says"])
+          "Listening on http://%s (%s)\n%!" authority where)
   in
   match
     Server.run ~sw ~net:(Eio.Stdenv.net env)

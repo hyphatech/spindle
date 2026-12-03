@@ -1,6 +1,9 @@
 (** How often a key may call a route: a limit, and the dependency that holds a
     request to it.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/rate-limits.md].
+
     {[
     let sign_ins = Spindle.Rate.create ~limit:10 ~per:Mtime.Span.s ()
 

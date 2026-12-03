@@ -1,6 +1,8 @@
 (** A cookie as the framework holds it: writing [Set-Cookie], reading [Cookie],
     encoding a value. What {!Cookie} is, underneath; each value {!Cookie}
-    exports is documented there. *)
+    exports is documented there.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type same_site = Strict | Lax
 

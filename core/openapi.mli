@@ -1,6 +1,9 @@
 (** An application's routes as an OpenAPI 3.2 document, and a page to read it by
     ({!val-routes} serves both).
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/tutorial/openapi.md].
+
     Everything is read from {!Spindle.App.routes} and the routes' descriptions:
     requests from the decoding direction, answers from the encoding one, each
     description with a [kind] a component named by it. A route's codes are its

@@ -2,6 +2,8 @@
     schemas, for a client to parse what the server sends with the same shapes
     the server describes.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     It is printed from the same walk as {!Openapi.document}, so the two cannot
     disagree. Each component is [export const <Name>Schema] with its type
     [z.infer]red beside it, each after those it refers to, the refusal among

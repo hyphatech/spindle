@@ -1,5 +1,7 @@
 (** What a handler answers.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     How an answer is framed, and whether its connection lasts, is the server's
     to say: [Content-Length], [Transfer-Encoding], [Connection], [Keep-Alive],
     [Upgrade], [TE] and [Trailer] are written by the server and by nothing else,

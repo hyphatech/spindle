@@ -1,6 +1,9 @@
 (** RFC 9110 §5.6's pieces, which field values are built from, as parsers: one
     token, one quoted string and one list of parameters, so every structure that
-    holds them reads them the same way. *)
+    holds them reads them the same way.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt]. *)
 
 val is_tchar : char -> bool
 val ows : unit Angstrom.t

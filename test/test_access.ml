@@ -170,7 +170,10 @@ let test_a_shared_note_is_read_by_anyone_signed_in () =
   check_status "not its owner" `OK (call ~user:1 `GET "/notes/2")
 
 let test_a_denial_writes_one_line () =
-  let lines = captured (fun () -> ignore (call ~user:2 `DELETE "/notes/1")) in
+  let lines =
+    captured (fun () ->
+        ignore (call ~user:2 `DELETE "/notes/1" : Spindle.Test.response))
+  in
   match denials lines with
   | [ l ] ->
       let says what expected =
@@ -185,7 +188,10 @@ let test_a_denial_writes_one_line () =
   | other -> Alcotest.failf "%d denial lines" (List.length other)
 
 let test_an_allow_writes_no_line () =
-  let lines = captured (fun () -> ignore (call ~user:1 `DELETE "/notes/1")) in
+  let lines =
+    captured (fun () ->
+        ignore (call ~user:1 `DELETE "/notes/1" : Spindle.Test.response))
+  in
   Alcotest.(check int) "no denial line" 0 (List.length (denials lines))
 
 let test_a_denial_may_be_a_refusal_of_the_routes_own () =

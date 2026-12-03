@@ -573,22 +573,30 @@ let write_stream ?gzip ~clock ~limits ~deadline ~framing req out
           | Counted _ -> true
           (* Ends with the connection, so nothing may follow. *)
           | Raw -> (
-              try
-                Eio.Buf_write.string out.buf (gzip_trailer ());
-                flush ~limits ~deadline out;
-                false
-              with
+              (try
+                 Eio.Buf_write.string out.buf (gzip_trailer ());
+                 flush ~limits ~deadline out;
+                 false
+               with
               | (Eio.Cancel.Cancelled _ | Stalled) as ex -> raise ex
               | _ -> false)
+              [@litany.allow
+                "suspicious-catch-all-handler: a trailer that cannot be \
+                 written ends the connection whatever stopped it, and \
+                 cancellation and a stall are raised again above"])
           | Chunked -> (
-              try
-                Write.chunk out.buf (gzip_trailer ());
-                Write.last_chunk out.buf;
-                flush ~limits ~deadline out;
-                true
-              with
+              (try
+                 Write.chunk out.buf (gzip_trailer ());
+                 Write.last_chunk out.buf;
+                 flush ~limits ~deadline out;
+                 true
+               with
               | (Eio.Cancel.Cancelled _ | Stalled) as ex -> raise ex
-              | _ -> false)))
+              | _ -> false)
+              [@litany.allow
+                "suspicious-catch-all-handler: a trailer that cannot be \
+                 written ends the connection whatever stopped it, and \
+                 cancellation and a stall are raised again above"])))
   | exception (Eio.Cancel.Cancelled _ as ex) ->
       log_end "connection closed";
       raise ex
@@ -674,7 +682,7 @@ let request_body ~limits ~state ~deadline ~framing ~reader ~req ic out progress
     if progress.cleared_to_send || too_large then Ok ()
     else (
       Write.continue out.buf;
-      match flush ~limits ~deadline out with
+      (match flush ~limits ~deadline out with
       | () ->
           progress.cleared_to_send <- true;
           Ok ()
@@ -684,6 +692,9 @@ let request_body ~limits ~state ~deadline ~framing ~reader ~req ic out progress
       | exception _ ->
           Request_repr.mark_client_gone req;
           Error (Body.Unreadable "the client has gone"))
+      [@litany.allow
+        "suspicious-catch-all-handler: a write that fails for any reason is a \
+         client that has gone, and cancellation is raised again above"])
   in
   let failed = function
     | `Too_large -> Error Body.Too_large
@@ -1093,7 +1104,7 @@ let serve_connection ~clock ~read_clock ~limits ~trace ~instruments ~state
   let ic =
     Eio.Buf_read.of_flow
       (Deadline.reading deadline flow)
-      ~initial_size:(min io_buffer_bytes limits.max_header_bytes)
+      ~initial_size:(Int.min io_buffer_bytes limits.max_header_bytes)
       ~max_size:limits.max_header_bytes
   in
   (* Which side ends the connection: when it is the server, the client may
@@ -1500,14 +1511,24 @@ let stop_on_signals ~sw () =
     Eio.Condition.broadcast signal
   in
   List.iter
-    (fun s -> Sys.set_signal s (Sys.Signal_handle on_signal))
+    (fun s ->
+      (Sys.set_signal
+      [@litany.allow
+        "restricted-dependency: Spindle.serve is the program's server: it \
+         stops on SIGTERM and SIGINT, as its .mli says"])
+        s (Sys.Signal_handle on_signal))
     [ Sys.sigterm; Sys.sigint ];
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Eio.Condition.loop_no_mutex signal (fun () ->
           if Atomic.get signalled then Some () else None);
       (* A second signal stops at once: Ctrl-C twice means now. *)
       List.iter
-        (fun s -> Sys.set_signal s Sys.Signal_default)
+        (fun s ->
+          (Sys.set_signal
+          [@litany.allow
+            "restricted-dependency: a second signal stops at once, so the \
+             handlers Spindle.serve set are its to remove"])
+            s Sys.Signal_default)
         [ Sys.sigterm; Sys.sigint ];
       Eio.Promise.resolve stop ();
       `Stop_daemon);

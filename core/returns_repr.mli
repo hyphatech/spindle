@@ -1,6 +1,8 @@
 (** What a route returns: its model, what it describes, and how its result
     becomes a response. What {!Returns} is, underneath: a model is made only by
-    {!Returns}. *)
+    {!Returns}.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 (** A model, typed by what the route's handler answers. *)
 type 'r t =

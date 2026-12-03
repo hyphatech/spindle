@@ -1,5 +1,8 @@
 (** Serving an {!App}: the connection loop.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/serving.md].
+
     The loop is Spindle's own, and so is every byte it reads and writes. Every
     decision about a connection is made here: where a head and a body end,
     whether a connection carries another request, and how long anything may

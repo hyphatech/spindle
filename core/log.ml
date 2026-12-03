@@ -16,7 +16,13 @@ let level_name = function
 (* The reporter is set before any event loop, and runs on whichever thread
    logged, so it reads the system's clock itself rather than an Eio one. *)
 let now_with_ms ?tz_offset_s () =
-  let now = Ptime_clock.now () in
+  let now =
+    (Ptime_clock.now
+    [@litany.allow
+      "restricted-dependency: the reporter runs on whichever thread logged, \
+       before and outside any event loop, so it has no Eio clock to be given"])
+      ()
+  in
   let date, ((hh, mm, ss), _) = Ptime.to_date_time ?tz_offset_s now in
   let _, ps = Ptime.Span.to_d_ps (Ptime.frac_s now) in
   (date, (hh, mm, ss), Int64.to_int (Int64.div ps 1_000_000_000L))
@@ -226,10 +232,19 @@ let write_pass () =
         update_registered (List.filter (fun other -> other != d))
       end;
       Mutex.unlock d.lock;
-      Buffer.output_buffer Stdlib.stderr lines;
+      Buffer.output_buffer
+        (Stdlib.stderr
+        [@litany.allow
+          "restricted-dependency: the default sink writes its lines to stderr, \
+           as Spindle.Log's .mli says"])
+        lines;
       Buffer.clear lines)
     (Atomic.get registered);
-  flush Stdlib.stderr
+  flush
+    (Stdlib.stderr
+    [@litany.allow
+      "restricted-dependency: the default sink writes its lines to stderr, as \
+       Spindle.Log's .mli says"])
 
 (* A domain wakes the writer only with the first line of a pass, so a lone
    line is written at once, and the lines logged while the writer writes or
@@ -251,7 +266,11 @@ let writer_started = Atomic.make false
 let start_writer () =
   if Atomic.compare_and_set writer_started false true then begin
     ignore (Domain.spawn writer : unit Domain.t);
-    at_exit (fun () -> Mutex.protect pass_lock write_pass)
+    (at_exit
+    [@litany.allow
+      "restricted-dependency: the lines still waiting are written as the \
+       process ends, whichever switch has gone"]) (fun () ->
+        Mutex.protect pass_lock write_pass)
   end
 
 (* ------------------------------------------------------------------ *)
@@ -355,8 +374,16 @@ let setup ?format ?(level = Some Logs.Info) ?(sources = []) ?out () =
   Printexc.record_backtrace true;
   (* Not Logs' own reporter mutex, which would be held while every line is
      formatted. *)
-  Logs.set_reporter (reporter ~format ~sink);
-  Logs.set_level level;
+  (Logs.set_reporter
+  [@litany.allow
+    "restricted-dependency: Spindle.Log.setup is what an executable calls to \
+     configure its log"])
+    (reporter ~format ~sink);
+  (Logs.set_level
+  [@litany.allow
+    "restricted-dependency: Spindle.Log.setup is what an executable calls to \
+     configure its log"])
+    level;
   List.iter
     (fun src ->
       let name = Logs.Src.name src in

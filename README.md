@@ -89,15 +89,14 @@ with the bounds from your types, and every error it may answer.
 
 ## With an agent
 
-spindle installs its documentation at `$(opam var spindle:doc)`: each page
-of the site as Markdown, the tutorial and guides among them, and
-`llms.txt`, which lists them. Your agent reads it when told to, in a line in
-your project's `AGENTS.md`:
+Every package of spindle installs its documentation for an agent with it, at
+`$(opam var <package>:doc)`: `llms.txt`, and every page in Markdown. An
+agent reads it when your project's `AGENTS.md` tells it to:
 
 ```md
-Before writing code with spindle, read `$(opam var spindle:doc)/llms.txt` and
-the pages it lists for the parts you need, and use those parts rather than
-writing your own.
+Before working with spindle, read `llms.txt` in `$(opam var <package>:doc)`,
+for any spindle package the project installs, then the pages it lists for the
+parts you need, and use those parts rather than writing your own.
 ```
 
 ## Contributing

@@ -1,6 +1,8 @@
 (** An application's routes as the two printers read them: every description
     walked, the answers first and then the bodies, so a component a response and
-    a request share takes the response's name. *)
+    a request share takes the response's name.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type returns =
   | Value of {

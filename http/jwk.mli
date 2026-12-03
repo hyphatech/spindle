@@ -3,6 +3,9 @@
     requires of RS256; EC on P-256 (RFC 7518 §6.2); and OKP on Ed25519 (RFC 8037
     §2). A private member a key carries is not read.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     match Jwk.set_of_string body with
     | Ok keys -> Jws.verify jws ~keys

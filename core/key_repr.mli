@@ -1,6 +1,7 @@
 (** A key as the framework holds it: {!Key}'s, and the two more a signed and an
     encrypted cookie are made with, which nothing outside the framework can use.
-*)
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type t
 type ring

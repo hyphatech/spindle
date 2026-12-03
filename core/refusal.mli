@@ -1,5 +1,7 @@
 (** A request answered with "no": a code, a sentence and a detail.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     The client is sent the code and the sentence as
     [{"error": code, "message": sentence}]. The code is what a client branches
     on and the sentence is what a person reads, so it is a sentence -- a

@@ -2,6 +2,12 @@
     connections to one file, in WAL mode so a read never waits on a write, the
     probe that asks it, and the refusal a database failure answers.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-sqlite:doc)/llms.txt].
+
+    Its page, with its examples:
+    [$(opam var spindle-sqlite:doc)/pages/guide/databases.md].
+
     A transaction is the backend's ([Rowtype_sqlite.Transaction]), and migrating
     is [rowtype-migrate]'s, a step of its own before the server starts:
     [rowtype-migrate up --url sqlite:app.db]. *)

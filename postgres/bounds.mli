@@ -1,5 +1,8 @@
 (** The framework's bounds on a connection: what {!Spindle_postgres.connect} and
-    {!Pool.create} both ask for. *)
+    {!Pool.create} both ask for.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-postgres:doc)/llms.txt]. *)
 
 val apply :
   ?statement_timeout:Mtime.Span.t ->

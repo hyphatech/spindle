@@ -1,5 +1,7 @@
 (** gzip (RFC 1952) written a piece at a time: deflate from [decompress] and the
-    CRC-32 its trailer carries. *)
+    CRC-32 its trailer carries.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type t
 (** One stream being written. *)

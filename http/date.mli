@@ -2,6 +2,9 @@
     IMF-fixdate a sender writes ({!to_string}), and the two obsolete forms a
     recipient must still accept.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     (* each [Some] of the instant 1994-11-06T08:49:37Z *)
     let imf = Date.parse ~now "Sun, 06 Nov 1994 08:49:37 GMT"

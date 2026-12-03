@@ -1,6 +1,9 @@
 (** [application/x-www-form-urlencoded], as the WHATWG URL standard reads and
     writes it: what a browser posts from a form with no file in it.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Urlencoded.parse "name=Kim+Lee&tag=a&tag=b%26c"
     = [ ("name", "Kim Lee"); ("tag", "a"); ("tag", "b&c") ]

@@ -1,5 +1,7 @@
 (** One event, rendered once, sent to everybody listening to a topic.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     There is no broker. A broker exists to carry an event from one process to a
     socket held by another, and in one process three hundred listeners are three
     hundred fibers parked on a read, which is the thing Eio is good at. What the

@@ -1,5 +1,7 @@
 (** JSON as the generator writes it: in the order it was built, two spaces to a
-    level, so a committed document changes only where the application did. *)
+    level, so a committed document changes only where the application did.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type t =
   | Null

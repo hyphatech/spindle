@@ -1,5 +1,7 @@
 (** A form's fields, typed: [Spindle.Form.required "email" Wiretype.string].
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     A field is an input as a query parameter is, read by its wiretype
     description, and a problem with one is {!Refusal.invalid} at [form.<name>],
     reported with every other problem of the request at once. The body is read

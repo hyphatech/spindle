@@ -1,5 +1,8 @@
 (** The request a fiber runs for: its id, its place in a trace, and the span it
-    records, if any -- what {!Log} and {!Trace} are both built on. *)
+    records, if any -- what {!Log} and {!Trace} are both built on.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt]. *)
 
 type value =
   [ `String of string | `Int of int | `Float of float | `Bool of bool ]

@@ -2,6 +2,9 @@
     the Model Context Protocol, 2026-07-28, on {!Spindle_client} alone: a
     program that only calls another server installs and links no framework.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-mcp-client:doc)/llms.txt].
+
     {[
     let weather =
       Spindle_mcp_client.create client ~url:"https://weather.example.com/mcp"

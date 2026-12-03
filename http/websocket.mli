@@ -1,6 +1,9 @@
 (** WebSockets, served and called, in one model: a protocol says what each side
     sends, and each end holds a socket typed from its own side.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     type said = { text : string } [@@deriving wiretype]
 

@@ -1,6 +1,8 @@
 (** An application: routes, what answers everything they do not match, and what
     applies to all of it.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     A request is matched by method and path. A path some route claims under
     another method is [405] with [Allow], which names [OPTIONS] too: a plain
     [OPTIONS] of such a path, where no route declares one, is [204] with that

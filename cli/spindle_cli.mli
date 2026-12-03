@@ -1,5 +1,7 @@
 (** An application's command line: its API, described from the routes.
 
+    Its documents, a page for each part: [$(opam var spindle-cli:doc)/llms.txt].
+
     OCaml cannot load an application into a generic command, so each application
     calls {!run} from an executable of its own:
 

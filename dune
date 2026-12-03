@@ -14,11 +14,54 @@
    (:standard -w +a-4-40-41-42-44-45-48-67-70))))
 
 ; The documentation for a user's agent, agents/, written from the site's pages
-; by `make docs`: the spindle package installs it whole, so
-; $(opam var spindle:doc) holds llms.txt and each page.
+; by `make docs`: every package installs it whole, so a package installed
+; alone, spindle-http without spindle, still holds llms.txt and each page in
+; $(opam var <package>:doc).
 
 (install
  (package spindle)
+ (section doc)
+ (source_trees
+  (agents as .)))
+
+(install
+ (package spindle-cli)
+ (section doc)
+ (source_trees
+  (agents as .)))
+
+(install
+ (package spindle-client)
+ (section doc)
+ (source_trees
+  (agents as .)))
+
+(install
+ (package spindle-http)
+ (section doc)
+ (source_trees
+  (agents as .)))
+
+(install
+ (package spindle-mcp)
+ (section doc)
+ (source_trees
+  (agents as .)))
+
+(install
+ (package spindle-mcp-client)
+ (section doc)
+ (source_trees
+  (agents as .)))
+
+(install
+ (package spindle-postgres)
+ (section doc)
+ (source_trees
+  (agents as .)))
+
+(install
+ (package spindle-sqlite)
  (section doc)
  (source_trees
   (agents as .)))

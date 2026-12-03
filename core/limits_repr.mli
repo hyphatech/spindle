@@ -1,6 +1,8 @@
 (** What {!Server.Limits} and {!Route.Limits} are, underneath: the connection
     loop reads both, a route's in place of the server's where it gave one, and
-    {!Test} applies them as the loop does. *)
+    {!Test} applies them as the loop does.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type server = {
   max_body : int;

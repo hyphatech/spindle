@@ -1,6 +1,9 @@
 (** Entity tags, as RFC 9110 §8.8.3 writes them, and the two ways §8.8.3.2
     compares them.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Etag.parse {|W/"xyzzy"|} = Ok { weak = true; opaque = "xyzzy" }
     Etag.condition {|"a", W/"b"|} = Ok (Tags [ ...; ... ])
