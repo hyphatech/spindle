@@ -1,6 +1,9 @@
 (** A media type, as [Content-Type] holds one (RFC 9110 §8.3.1): a type, a
     subtype and parameters.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Media_type.parse {|application/json; charset="utf-8"|}
     = Ok

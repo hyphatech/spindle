@@ -1,6 +1,8 @@
 (** How long a browser may keep what the routes answer, apart from what they
     serve: a policy of the application's, given among its middleware.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     {[
     Spindle.serve env
       ~middleware:[ Spindle.Cache.forever ~under:Spindle.Path.[ s "assets" ] ]

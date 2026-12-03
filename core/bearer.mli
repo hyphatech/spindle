@@ -4,6 +4,8 @@
     challenge RFC 6750 §3 names, and described by the metadata document RFC 9728
     has a client find the issuer from.
 
+    Its page, with its examples: [$(opam var spindle:doc)/pages/guide/oauth.md].
+
     {[
     let auth =
       Spindle.Bearer.make ~issuer:"https://id.example.com"

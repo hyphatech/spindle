@@ -1,5 +1,7 @@
 (** Spindle: a web framework on Eio.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     An application is a list of {!Route}s. A route is one value -- a method, a
     {!Path}, what it {!Returns} and a handler -- and a handler asks for
     everything it needs as {!Dep}endencies, a path parameter as much as the

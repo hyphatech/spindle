@@ -2,6 +2,9 @@
     what a browser posts from a form with a file in it, read a part at a time as
     it arrives.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     let parts = Multipart.create ~boundary ~max_head:8192 pull in
     match Multipart.next parts with

@@ -1,6 +1,8 @@
 (** A route: what it says of itself, its segments, and how it answers. Made only
     here, through {!Spindle.get} and its siblings; answered only by {!App}. What
-    {!Route} is, underneath. *)
+    {!Route} is, underneath.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type param = {
   name : string;

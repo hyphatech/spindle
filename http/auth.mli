@@ -2,6 +2,9 @@
     in [Authorization] or [Proxy-Authorization], and the challenges a [401] or a
     [407] names in [WWW-Authenticate] or [Proxy-Authenticate].
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Auth.credentials "Bearer mF_9.B5f-4.1JqM"
     = Ok { scheme = "bearer"; value = Token68 "mF_9.B5f-4.1JqM" }

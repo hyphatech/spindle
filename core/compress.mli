@@ -3,6 +3,9 @@
     process pays and the proxy in front often compresses already, and a route's
     own in place of it where the route gives one ({!Route.maker}'s [compress]).
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/compression.md].
+
     {[
     Spindle.serve env ~compress:Spindle.Compress.default routes
     ]}

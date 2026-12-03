@@ -1,5 +1,8 @@
 (** Work nobody is waiting for.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/background.md].
+
     A daemon, so a process shutting down is not held open by one. A failure is
     {b logged}, never raised: a fiber's exception fails the switch it was forked
     on, and when that switch is the server's, one bug in a background job would

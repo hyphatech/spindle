@@ -1,6 +1,8 @@
 (** A request's body while a route runs: read whole once and kept for every
     dependency that asks, or handed to the one that streams it. What {!Body} is,
-    underneath. *)
+    underneath.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type error = Request_repr.body_error
 

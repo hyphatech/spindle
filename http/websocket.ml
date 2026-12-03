@@ -377,7 +377,9 @@ let read_frames t ~side ~max_message ~heard reader =
                     fail t Protocol_error
                       "a new message before the last one ended"
                 | None ->
-                    let b = Buffer.create (min h.length first_buffer_bytes) in
+                    let b =
+                      Buffer.create (Int.min h.length first_buffer_bytes)
+                    in
                     Frame.read_payload reader h ~on_piece:heard b;
                     if h.fin then deliver h.opcode b
                     else next (Some (h.opcode, b)))
@@ -427,7 +429,8 @@ let read_frames t ~side ~max_message ~heard reader =
     | Frame.Text ->
         hand_over t (Message (Text_data s));
         next None
-    | _ ->
+    | Frame.Binary | Frame.Continuation | Frame.Close | Frame.Ping | Frame.Pong
+      ->
         hand_over t (Message (Binary_data s));
         next None
   in

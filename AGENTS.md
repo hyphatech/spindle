@@ -11,7 +11,7 @@ documentation site, [docs/](docs/src/content/docs/index.mdx).
 ```sh
 make setup   # once: the switch spindle, every dependency
 make test    # starts the test Postgres in Podman, runs every suite
-make lint    # formatting, odoc, the release build, and the opam files
+make lint    # formatting, odoc, the release build, Hypha's rules by litany, and the opam files
 make fmt     # format in place
 make docs    # the documentation site into _build/docs, as Pages publishes it; docs-serve serves it
 make release VERSION=1.2.3  # once CHANGES.md names it: tag and release with open-opam
@@ -129,10 +129,20 @@ out you broke it, as it is true today. Cite one by its bold phrase.
   since Logs drops every line until it is;
   `Spindle.Log`'s default sink writes its lines to stderr; and
   `spindle-cli`, a command line, prints its answer and its errors and
-  exits with its status. Symptom: `rg -n -w
-  'exit|stderr|print_string|print_endline|prerr_endline|Printf\.printf'
-  -g '*.ml' http core client postgres sqlite cli` finds one in a place this
-  list does not name.
+  exits with its status. Symptom: `make lint`'s litany reports
+  `restricted-dependency` or `suspicious-exit-in-library`, which each of
+  these places is allowed with its reason beside it, and `cli/` by a
+  `per-path` in the `litany` file.
+- **Spindle owns the process in these places alone, beside those above.**
+  `Spindle.serve` handles SIGTERM and SIGINT, to stop as its `.mli` says;
+  `Spindle.Log.setup`, which an executable calls, sets the `Logs` reporter
+  and level, its reporter reads the system's clock, since it runs on
+  whichever thread logged and outside any event loop, and its writer
+  writes the lines still waiting as the process ends. Why: Spindle is the
+  framework a program's `main` hands the process to, and a library under
+  it does none of this. Symptom: `make lint`'s litany reports
+  `restricted-dependency` for a signal, `Logs`, a clock or `at_exit`
+  anywhere but `core/server.ml` and `core/log.ml`.
 - **Spindle reads and writes HTTP itself, names no driver, and its client
   installs and links no framework.** No library links another HTTP
   implementation or names one; `spindle-postgres` and `spindle-sqlite`

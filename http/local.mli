@@ -1,5 +1,8 @@
 (** What belongs to the domain a fiber runs on.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     Eio forks a fiber only onto a switch of the domain it is on: a switch made
     at startup cannot take a fiber forked from a request on another domain. So
     every domain Spindle runs has a switch of its own, which lasts as long as

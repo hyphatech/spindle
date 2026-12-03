@@ -2,6 +2,12 @@
     bounded as a server bounds them, a pool and the probe that asks it, and the
     refusal a database failure answers.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-postgres:doc)/llms.txt].
+
+    Its page, with its examples:
+    [$(opam var spindle-postgres:doc)/pages/guide/databases.md].
+
     A transaction is the backend's ([Rowtype_postgres.Transaction]), and
     migrating is [rowtype-migrate]'s, a step of its own before the server
     starts. *)

@@ -98,4 +98,8 @@ let run ?size ?wait ?timeout env file f =
   | Error e ->
       L.err (fun f ->
           f "the pool could not be opened: %s" (Rowtype.error_to_string e));
-      exit 1
+      (exit
+      [@litany.allow
+        "suspicious-exit-in-library: a server whose pool cannot open is \
+         stopped where an orchestrator sees it, as Pool.run's .mli says"])
+        1

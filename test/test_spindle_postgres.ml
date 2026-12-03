@@ -293,7 +293,8 @@ let test_a_pool_takes_the_drivers_options () =
                 (ok
                    (Pg.run db
                       (S.find_opt ~params:S.unit ~row:S.int "select 1")
-                      ()));
+                      ())
+                  : int option);
               Pg.run db
                 (S.find_opt ~params:S.unit ~row:S.int
                    "select count(*)::integer from pg_prepared_statements")
@@ -408,7 +409,7 @@ let store_of pool ?table () =
            Ok "kept");
       ]
   in
-  ignore (Spindle.Test.call app `GET "/");
+  ignore (Spindle.Test.call app `GET "/" : Spindle.Test.response);
   match !kept with Some store -> store | None -> Alcotest.fail "no store"
 
 (* The pool as /readyz asks it: ready at rest, and ready while every
@@ -1007,7 +1008,8 @@ let test_sessions_read_the_pool_as_a_resource () =
         Spindle.Test.browser
           (Spindle.Test.app ~resources:[ Spindle.Dep.resource db pool ] routes)
       in
-      ignore (Spindle.Test.Browser.call b `POST "/sign-in");
+      ignore
+        (Spindle.Test.Browser.call b `POST "/sign-in" : Spindle.Test.response);
       Alcotest.(check string)
         "found in the table" "kim" (Spindle.Test.Browser.call b `GET "/me").body;
       Spindle_postgres.Pool.close pool)

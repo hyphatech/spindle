@@ -2,6 +2,9 @@
     value, so an endpoint is declared in one place, in the order a request line
     has it.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/tutorial/routes.md].
+
     {[
     let order_id = Path.int "order_id"
 

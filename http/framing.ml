@@ -144,7 +144,7 @@ let read_crlf_line r =
 let take_buffered r n =
   read_or_break r (fun ic ->
       Eio.Buf_read.ensure ic 1;
-      Eio.Buf_read.take (min n (Eio.Buf_read.buffered_bytes ic)) ic)
+      Eio.Buf_read.take (Int.min n (Eio.Buf_read.buffered_bytes ic)) ic)
 
 let is_hex = function
   | '0' .. '9' | 'a' .. 'f' | 'A' .. 'F' -> true
@@ -213,7 +213,7 @@ let rec next r n =
         r.state <- Done;
         None)
       else
-        let s = take_buffered r (min n left) in
+        let s = take_buffered r (Int.min n left) in
         r.consumed <- r.consumed + String.length s;
         Some s
   | Chunked, Size_line -> (
@@ -244,7 +244,7 @@ let rec next r n =
         r.consumed <- r.consumed + String.length s;
         Some s
   | Chunked, In_chunk left ->
-      let s = take_buffered r (min n left) in
+      let s = take_buffered r (Int.min n left) in
       let left = left - String.length s in
       r.consumed <- r.consumed + String.length s;
       if left = 0 then (

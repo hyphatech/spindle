@@ -1,6 +1,9 @@
 (** Content negotiation, as RFC 9110 §12 writes it: what a request accepts, each
     with its weight, and choosing among what a route can answer.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     match Accept.parse_media "text/csv;q=0.9, application/json" with
     | Ok ranges -> Accept.choose_media ranges [ csv; json ] (* Some json *)

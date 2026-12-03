@@ -107,13 +107,13 @@ let send_file root f ~first ~count send =
     && Option.equal Ptime.equal (Ptime.of_float_s st.mtime) f.modified
   in
   let send_range file =
-    let buf = Cstruct.create (max 1 (min read_bytes count)) in
+    let buf = Cstruct.create (Int.max 1 (Int.min read_bytes count)) in
     let rec go at left =
       if left = 0 then Ok ()
       else
         let n =
           Eio.File.pread file ~file_offset:(Optint.Int63.of_int at)
-            [ Cstruct.sub buf 0 (min left (Cstruct.length buf)) ]
+            [ Cstruct.sub buf 0 (Int.min left (Cstruct.length buf)) ]
         in
         match send (Cstruct.to_string ~len:n buf) with
         | Ok () -> go (at + n) (left - n)

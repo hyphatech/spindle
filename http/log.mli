@@ -1,6 +1,9 @@
 (** What a line is made of, on either end of a call: the framework's source, a
     line's structured fields, and the request a fiber runs for.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     The reporter that writes a line is [Spindle.Log]'s; this is what a server
     and a client both write lines with, so that a call made while a request is
     answered logs under that request. *)

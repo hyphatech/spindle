@@ -1,6 +1,9 @@
 (** Structured Fields, as RFC 9651 defines them for the fields built on it: an
     item, a list or a dictionary, each value with parameters.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Structured.dictionary "a=1, b;q=5, c=(x \"y\")"
     = Ok

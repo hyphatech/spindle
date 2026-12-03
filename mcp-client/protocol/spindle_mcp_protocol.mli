@@ -1,6 +1,9 @@
 (** The Model Context Protocol's messages, as both ends read and write them:
     JSON-RPC 2.0 as MCP 2026-07-28 uses it, and the protocol's version. It does
-    no I/O, so the server and the client read one message one way. *)
+    no I/O, so the server and the client read one message one way.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-mcp-client:doc)/llms.txt]. *)
 
 val version : string
 (** ["2026-07-28"]: the one version spoken, by both ends. *)

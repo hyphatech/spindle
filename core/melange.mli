@@ -3,6 +3,8 @@
     route that calls it, so a browser written in OCaml calls the server with the
     server's own types and never with a path or a shape typed by hand.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     It is printed from the same walk as {!Openapi.document} and {!Zod.schemas},
     so the three cannot disagree. The module is wiretype's for every component
     -- [Wiretype.Schema.Melange.module_], each a type and the functions that

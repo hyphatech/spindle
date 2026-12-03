@@ -1,6 +1,8 @@
 (** A dependency as the framework runs it: what it reads, how it refuses, its
     two stages, and the identity its answer is shared by. What {!Dep} is,
-    underneath; the types {!Dep} names are documented there. *)
+    underneath; the types {!Dep} names are documented there.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type body =
   | Raw : { content_types : string list } -> body

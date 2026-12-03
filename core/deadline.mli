@@ -3,6 +3,8 @@
     that domain's connections once a tick -- a deadline and its sweep are on the
     same domain, always.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     Every read of the connection, and every flush of an answer to it, runs
     against it, and moving it is a write to a field, not a timer: arming it for
     a head, a body or an answer, and the bytes that go moving it on, cost

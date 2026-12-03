@@ -1,6 +1,8 @@
 (** A body read a part at a time, as it arrives: what {!Spindle.multipart} hands
     a route, for an upload too large to hold.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     {[
     let rec each parts =
       let* part = Spindle.Multipart.next parts in

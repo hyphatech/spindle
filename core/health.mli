@@ -4,6 +4,9 @@
     own, and a check reads what it asks about as a route does, so they are made
     with the rest before any of it exists:
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/health.md].
+
     {[
     let routes =
       app_routes @ Spindle.Health.routes [ Spindle_postgres.Pool.check db ]

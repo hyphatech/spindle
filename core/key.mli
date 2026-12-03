@@ -1,5 +1,7 @@
 (** The keys a signed or an encrypted cookie is made with ({!Spindle.Cookie}).
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     {[
     let () =
       match Sys.getenv_opt "COOKIE_SECRET" with

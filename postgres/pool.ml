@@ -107,4 +107,8 @@ let run ?size ?wait ?statement_timeout ?idle_in_transaction_timeout ?parameters
           Printexc.raise_with_backtrace ex bt)
   | Error m ->
       L.err (fun f -> f "the pool could not be opened: %s" m);
-      exit 1
+      (exit
+      [@litany.allow
+        "suspicious-exit-in-library: a server whose pool cannot open is \
+         stopped where an orchestrator sees it, as Pool.run's .mli says"])
+        1

@@ -1,7 +1,9 @@
 (** How long a route's handler has run, its waits on its client's body left out:
     what [handler_timeout] bounds ({!Server.Limits}, {!Route.Limits}), since
     [body_timeout] and [min_body_rate] already bound those waits. One a request,
-    kept by whatever hands the route its body. *)
+    kept by whatever hands the route its body.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type t
 

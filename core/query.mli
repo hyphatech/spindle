@@ -1,5 +1,7 @@
 (** Query parameters, typed: [Spindle.Query.optional "page" Wiretype.int].
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     Each is a dependency that says what it reads, by name and by its wiretype
     description, which reads its text as [Wiretype.of_text] does. A value its
     description does not read -- outside its bounds or not -- is

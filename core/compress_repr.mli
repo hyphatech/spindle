@@ -1,5 +1,7 @@
 (** What {!Compress} is, underneath: shared with the server, which decides
-    whether an answer is compressed. *)
+    whether an answer is compressed.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type policy = {
   min_bytes : int;  (** an answer shorter than this is sent as it is *)

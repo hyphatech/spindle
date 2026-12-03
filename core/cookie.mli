@@ -1,5 +1,8 @@
 (** Cookies: the ones a response sets, and reading the ones a request carries.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/cookies.md].
+
     A cookie is declared once, by its name and the description its value is read
     and written by, and used both ways:
 

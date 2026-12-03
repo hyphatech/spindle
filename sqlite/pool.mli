@@ -1,6 +1,9 @@
 (** Connections to one SQLite file, made up front and borrowed one at a time:
     the SQLite backend's pool ([Rowtype_sqlite.Pool]), the file in WAL mode, and
-    a transaction on a borrow. *)
+    a transaction on a borrow.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-sqlite:doc)/llms.txt]. *)
 
 type t
 

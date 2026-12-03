@@ -1,5 +1,7 @@
 (** Request headers, typed: [Spindle.Header.optional "x-page" Wiretype.int].
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     As {!Query}, at [header.<name>]: a value is read by its wiretype
     description, as [Wiretype.of_text] reads one; a name is matched without
     regard to case, and a value is read trimmed.

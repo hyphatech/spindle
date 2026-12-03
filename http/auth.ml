@@ -49,7 +49,8 @@ let credentials =
 
 (* Each element of a challenge list begins a challenge or adds a parameter
    to the one before it: a token followed by "=" is a parameter. *)
-type element = Starts of t | Continues of (string * string)
+type parameter = string * string
+type element = Starts of t | Continues of parameter
 
 let element =
   A.(

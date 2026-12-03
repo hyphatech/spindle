@@ -1,6 +1,9 @@
 (** Where a body ends: decided from its message's head, then read off the
     connection a piece at a time.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     Whatever this cannot delimit exactly is refused rather than guessed at,
     because a body that ends in the wrong place leaves its remainder on the
     connection, to be read as the next request -- which, behind a proxy that

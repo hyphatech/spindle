@@ -1,5 +1,8 @@
 (** Dependencies: what a handler needs, computed from the request.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/tutorial/dependencies.md].
+
     A ['a t] is a value -- a body of some shape, a query parameter, a signed-in
     person -- that is worked out when a request arrives, or a refusal that
     answers the request instead. A handler lists what it needs with OCaml's own

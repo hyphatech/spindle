@@ -1,6 +1,9 @@
 (** Sessions in a table of the application's database, for a server of more than
     one process ({!Spindle.Session}).
 
+    Its documents, a page for each part:
+    [$(opam var spindle-postgres:doc)/llms.txt].
+
     {[
     let session =
       Spindle.Session.create

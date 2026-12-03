@@ -42,7 +42,7 @@ module Pieces = struct
     match t.left with
     | [] -> raise t.ends
     | p :: rest ->
-        let n = min (String.length p) (Cstruct.length buf) in
+        let n = Int.min (String.length p) (Cstruct.length buf) in
         Cstruct.blit_from_string p 0 buf 0 n;
         t.left <-
           (if n = String.length p then rest
@@ -2290,7 +2290,8 @@ let plain_server () =
                 Buffer.clear pending;
                 Buffer.add_string pending
                   (String.sub text i (String.length text - i));
-                ignore (Unix.write_substring fd reply 0 (String.length reply));
+                ignore
+                  (Unix.write_substring fd reply 0 (String.length reply) : int);
                 each ()
             | None -> ()
           in
@@ -2381,7 +2382,8 @@ let test_bytes_on_a_kept_connection_are_not_the_next_answer () =
   in
   Alcotest.(check string) "the first call, on connection 0" "0" (body ());
   let stray = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nstale" in
-  ignore (Unix.write_substring (connection 0) stray 0 (String.length stray));
+  ignore
+    (Unix.write_substring (connection 0) stray 0 (String.length stray) : int);
   Alcotest.(check string) "the next, on a new one" "1" (body ())
 
 (* RFC 9112 §9.5: a kept connection the server has closed is not lent, so

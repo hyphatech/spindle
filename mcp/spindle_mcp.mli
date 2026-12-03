@@ -2,6 +2,11 @@
     and watches resources through, added to the application's own, as
     {!Spindle.Health.routes} are.
 
+    Its documents, a page for each part: [$(opam var spindle-mcp:doc)/llms.txt].
+
+    Its page, with its examples:
+    [$(opam var spindle-mcp:doc)/pages/guide/mcp.md].
+
     {[
     let forecast =
       Spindle_mcp.tool "get_forecast" ~scope:"weather:read" query_json

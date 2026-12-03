@@ -2,6 +2,9 @@
     an [Eio.Buf_write.t]. Nothing here flushes; when the bytes leave is the
     caller's to decide.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     A head is checked whole before any of it is written, so a refused one leaves
     nothing on the connection. *)
 

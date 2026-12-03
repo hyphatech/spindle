@@ -500,7 +500,8 @@ let test_middleware_runs_in_the_order_listed () =
   ignore
     (Spindle.Test.call
        (Spindle.Test.app ~middleware:[ marked "a"; marked "b" ] [ seen ])
-       `GET "/seen");
+       `GET "/seen"
+      : Spindle.Test.response);
   Alcotest.(check (list string))
     "outermost first"
     [ "a in"; "b in"; "handler"; "b out"; "a out" ]
@@ -574,7 +575,7 @@ let test_middleware_can_ask_the_route () =
   in
   let told_for meth path =
     told := [];
-    ignore (Spindle.Test.call a meth path);
+    ignore (Spindle.Test.call a meth path : Spindle.Test.response);
     match !told with [ what ] -> what | _ -> "told more than once"
   in
   check_string "a route" "/hello/{name}" (told_for `GET "/hello/kim");
@@ -781,7 +782,7 @@ let test_a_dependency_runs_once_per_request () =
   let r = Spindle.Test.call app `GET "/shared" in
   check_string "every use is given the one answer" "1 10 1" r.body;
   check_int "and it ran once" 1 !ran;
-  ignore (Spindle.Test.call app `GET "/shared");
+  ignore (Spindle.Test.call app `GET "/shared" : Spindle.Test.response);
   check_int "once per request" 2 !ran
 
 let test_uncached_runs_at_every_use () =
@@ -803,7 +804,7 @@ let test_uncached_runs_at_every_use () =
            Printf.sprintf "%d %d %d" a b c);
       ]
   in
-  ignore (Spindle.Test.call app `GET "/shared");
+  ignore (Spindle.Test.call app `GET "/shared" : Spindle.Test.response);
   check_int "worked out at every use" 2 !late;
   check_int "and what it is made of shared" 1 !ran
 
@@ -876,7 +877,7 @@ let test_a_bind_shares_what_it_names () =
     (Spindle.Test.call app `GET "/shared").body;
   check_int "the named value ran once" 1 !ran;
   check_int "and a made one once, where it was made" 1 !made;
-  ignore (Spindle.Test.call app `GET "/shared");
+  ignore (Spindle.Test.call app `GET "/shared" : Spindle.Test.response);
   check_int "made again for the next request" 2 !made
 
 let test_query_header_cookie_and_clock () =
@@ -1864,12 +1865,14 @@ let test_expired_sessions_are_swept () =
       (string_session ~idle:Mtime.Span.s ~absolute:Mtime.Span.s r)
   in
   for _ = 1 to 501 do
-    ignore (Spindle.Test.call app `POST "/put/kim")
+    ignore (Spindle.Test.call app `POST "/put/kim" : Spindle.Test.response)
   done;
   Alcotest.(check (list int))
     "the first request swept, and found nothing ended" [ 0 ] !(r.swept);
   let later () =
-    ignore (Spindle.Test.call ~now:(Instants.of_ms 60_000) app `GET "/me")
+    ignore
+      (Spindle.Test.call ~now:(Instants.of_ms 60_000) app `GET "/me"
+        : Spindle.Test.response)
   in
   later ();
   Alcotest.(check (list int))
@@ -2641,8 +2644,8 @@ let test_a_compression_that_cannot_be_is_refused () =
   refused "level" (fun () -> Spindle.Compress.make ~level:0 ());
   refused "level" (fun () -> Spindle.Compress.make ~level:10 ());
   refused "min_bytes" (fun () -> Spindle.Compress.make ~min_bytes:(-1) ());
-  ignore (Spindle.Compress.make ~level:1 ~min_bytes:0 ());
-  ignore (Spindle.Compress.make ~level:9 ())
+  ignore (Spindle.Compress.make ~level:1 ~min_bytes:0 () : Spindle.Compress.t);
+  ignore (Spindle.Compress.make ~level:9 () : Spindle.Compress.t)
 
 let test_an_answer_is_compressed_where_it_may_be () =
   let a =
@@ -2776,8 +2779,11 @@ let test_a_limit_that_cannot_be_is_refused () =
   refused "per" (fun () ->
       Spindle.Rate.create ~limit:1_000 ~per:(Mtime.Span.of_uint64_ns 999L) ());
   ignore
-    (Spindle.Rate.create ~limit:1_000 ~per:(Mtime.Span.of_uint64_ns 1_000L) ());
-  ignore (Spindle.Rate.create ~limit:1 ~per:Mtime.Span.ms ~burst:1 ())
+    (Spindle.Rate.create ~limit:1_000 ~per:(Mtime.Span.of_uint64_ns 1_000L) ()
+      : Spindle.Rate.t);
+  ignore
+    (Spindle.Rate.create ~limit:1 ~per:Mtime.Span.ms ~burst:1 ()
+      : Spindle.Rate.t)
 
 let test_a_burst_is_its_own_figure () =
   let mono_clock = Eio_mock.Clock.Mono.make () in
@@ -3304,7 +3310,7 @@ let test_levels_are_read_from_a_spec () =
 (* At debug, TLS tracing writes the records themselves -- every header of
    every call inside them. Turning everything up must not turn that on. *)
 let test_the_wire_is_not_raised_by_the_everything_level () =
-  ignore (captured ~level:(Some Logs.Debug) ignore);
+  ignore (captured ~level:(Some Logs.Debug) ignore : string list);
   List.iter
     (fun src ->
       if String.equal (Logs.Src.name src) "tls.tracing" then
@@ -3314,7 +3320,9 @@ let test_the_wire_is_not_raised_by_the_everything_level () =
           | Some Logs.Warning -> true
           | _ -> false))
     (Logs.Src.list ());
-  ignore (captured ~sources:[ ("tls.tracing", Some Logs.Debug) ] ignore);
+  ignore
+    (captured ~sources:[ ("tls.tracing", Some Logs.Debug) ] ignore
+      : string list);
   List.iter
     (fun src ->
       if String.equal (Logs.Src.name src) "tls.tracing" then
@@ -4147,13 +4155,21 @@ let test_a_metric_that_cannot_be_exposed_is_refused () =
       | exception Invalid_argument _ -> ())
     [
       ( "a name that is no name",
-        fun () -> ignore (Spindle.Metrics.gauge m "9 lives") );
-      ("a name twice", fun () -> ignore (Spindle.Metrics.gauge m "hits"));
+        fun () ->
+          ignore (Spindle.Metrics.gauge m "9 lives" : Spindle.Metrics.gauge) );
+      ( "a name twice",
+        fun () ->
+          ignore (Spindle.Metrics.gauge m "hits" : Spindle.Metrics.gauge) );
       ( "a histogram's own label",
-        fun () -> ignore (Spindle.Metrics.gauge m ~labels:[ "le" ] "g") );
+        fun () ->
+          ignore
+            (Spindle.Metrics.gauge m ~labels:[ "le" ] "g"
+              : Spindle.Metrics.gauge) );
       ( "buckets that fall",
-        fun () -> ignore (Spindle.Metrics.histogram m ~buckets:[ 1.; 0.5 ] "h")
-      );
+        fun () ->
+          ignore
+            (Spindle.Metrics.histogram m ~buckets:[ 1.; 0.5 ] "h"
+              : Spindle.Metrics.histogram) );
     ];
   Spindle.Metrics.sampled m ~labels:[ "pool" ] "pools" (fun () ->
       [ ([ "a" ], 1.) ]);
@@ -4289,7 +4305,7 @@ let test_metrics_are_guarded_as_a_route_is () =
         | Some _ | None -> Error (Spindle.Refusal.make forbidden "Not you."))
   in
   let m = Spindle.Metrics.create () in
-  ignore (Spindle.Metrics.gauge m "up");
+  ignore (Spindle.Metrics.gauge m "up" : Spindle.Metrics.gauge);
   let app = Spindle.Test.app (Spindle.Metrics.routes ~guard m) in
   check_status "refused without" 403
     (Spindle.Test.call app `GET "/metrics").status;
@@ -6956,10 +6972,13 @@ let test_blocking_carries_the_request_and_refuses_an_effect () =
     "the request's id, on the thread" (Some "r1")
     (Spindle.Log.with_request_id "r1" (fun () ->
          Spindle.blocking Spindle.Log.request_id));
-  match Spindle.blocking (fun () -> Eio.Fiber.yield ()) with
+  (match Spindle.blocking (fun () -> Eio.Fiber.yield ()) with
   | () -> Alcotest.fail "an effect on a systhread did something"
   | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
-  | exception _ -> ()
+  | exception _ -> ())
+  [@litany.allow
+    "suspicious-catch-all-handler: any exception is the refusal the test asks \
+     for, and cancellation is raised again above"]
 
 let test_a_pretty_line_reads () =
   let lines = ref [] in
@@ -7100,7 +7119,8 @@ let test_routes_that_could_both_answer_are_refused () =
          Spindle.delete
            Spindle.Path.(s "users" / user_id)
            Spindle.Returns.response (says "gone");
-       ])
+       ]
+      : Spindle.App.instance)
 
 let order_id = Spindle.Path.int "order_id"
 
@@ -9947,7 +9967,11 @@ let test_a_probe_is_logged_at_debug () =
       ~domains:1 ~clock:mono_clock
       (Spindle.Test.app (hello :: quiet :: Spindle.Health.routes []))
   in
-  let call path = ignore (call_on ~net ~clock:mono_clock ~port `GET path) in
+  let call path =
+    ignore
+      (call_on ~net ~clock:mono_clock ~port `GET path
+        : string Spindle_client.response)
+  in
   let logged sub = List.exists (contains ~sub) !lines in
   at Logs.Info;
   call "/livez";

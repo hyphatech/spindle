@@ -3,6 +3,9 @@
     one module, so both ends of a stream have one account of where an event
     ends.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Event_stream.event ~name:"state" ~id:"7" {|{"n":1}|}
     = Ok "event: state\nid: 7\ndata: {\"n\":1}\n\n"

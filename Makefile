@@ -41,10 +41,12 @@ test/oidc/node_modules: test/oidc/package.json test/oidc/bun.lock
 # unless told it is an error, and installing from source prints each one.
 # The client's packages are built alone, as opam installs them for a
 # program that wants no framework.
-lint: ## check formatting, docs, the release build and the opam files
+# litany holds the code to Hypha's rules, as the litany file selects them.
+lint: ## check formatting, docs, the release build, Hypha's rules and the opam files
 	$(OPAM) dune build @all @fmt @doc
 	$(OPAM) dune build --profile release @all
 	$(OPAM) dune build -p spindle-http,spindle-client,spindle-mcp-client @install
+	$(OPAM) litany check
 	opam lint -W @1..99 *.opam
 
 fmt: ## format the code

@@ -1,5 +1,8 @@
 (** Calling an application in-process: no socket, no port, and a clock the test
-    sets. *)
+    sets.
+
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/testing.md]. *)
 
 type response = {
   status : Spindle_http.Status.t;

@@ -1,5 +1,7 @@
 (** What arrived: a method, a target, headers and a peer.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     A handler rarely reads this directly -- it asks for what it needs through
     {!Dep} -- but a dependency of the application's own is written against it.
     The body is not here: it is read only once the dependencies that do not need

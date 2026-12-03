@@ -714,8 +714,9 @@ let exchange ~sw t ~headers ~body meth target ~reused =
         close_connection c;
         attempt ~fresh:true
     | exception ex ->
+        let bt = Printexc.get_raw_backtrace () in
         close_connection c;
-        raise ex
+        Printexc.raise_with_backtrace ex bt
   in
   attempt ~fresh:false
 
@@ -879,8 +880,9 @@ let open_answer ~sw t ~headers ~body meth target =
         close_connection c;
         attempt ~fresh:true
     | exception ex ->
+        let bt = Printexc.get_raw_backtrace () in
         close_connection c;
-        raise ex
+        Printexc.raise_with_backtrace ex bt
   in
   attempt ~fresh:false
 
@@ -1093,11 +1095,14 @@ let refusal_body t c (head : Head.Response.t) =
   | Error _ -> ""
   | Ok framing -> (
       let reader = Framing.reader framing c.reader ~max_trailer:max_head in
-      match Framing.read reader ~max:t.max_body ~reserve:(fun _ -> true) with
+      (match Framing.read reader ~max:t.max_body ~reserve:(fun _ -> true) with
       | Ok body -> body
       | Error _ -> ""
       | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
       | exception _ -> "")
+      [@litany.allow
+        "suspicious-catch-all-handler: the refusal stands whatever ended its \
+         body, and cancellation is raised again above"])
 
 (* A socket's own writer rather than [Buf_write.with_flow], which waits for
    everything written to go: to a server that stopped reading, a wait with
@@ -1181,8 +1186,9 @@ let open_websocket t ?timeout ?(headers = []) ?keep_alive ?max_message protocol
                 (fun () -> Ok (`Refused (head, refusal_body t c head)))
           | head -> Ok (`Switching (c, head))
           | exception ex ->
+              let bt = Printexc.get_raw_backtrace () in
               close_connection c;
-              raise ex)
+              Printexc.raise_with_backtrace ex bt)
     with
     | Ok opened -> Ok opened
     | Error `Timeout -> Error (match timed_out deadline with #error as e -> e)
@@ -1438,7 +1444,8 @@ module Otlp = struct
         if List.length spans = batch_size then
           send_waiting client q ~url ~headers ~service
 
-  let run ?ratio ?(headers = []) ~clock ~endpoint ~service client f =
+  let run (type a) ?ratio ?(headers = []) ~clock ~endpoint ~service client
+      (f : Trace.exporter -> a) : a =
     let url =
       (if String.ends_with ~suffix:"/" endpoint then
          String.sub endpoint 0 (String.length endpoint - 1)
@@ -1477,7 +1484,7 @@ module Otlp = struct
                   else None);
               false);
             (fun () ->
-              ignore (Eio.Promise.await answer);
+              ignore (Eio.Promise.await answer : a);
               true);
           ]
       in

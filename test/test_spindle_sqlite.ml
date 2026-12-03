@@ -323,7 +323,7 @@ let store_of pool ?table () =
            Ok "kept");
       ]
   in
-  ignore (Spindle.Test.call app `GET "/");
+  ignore (Spindle.Test.call app `GET "/" : Spindle.Test.response);
   match !kept with Some store -> store | None -> Alcotest.fail "no store"
 
 let entry ?(seen = 2.) expires =
@@ -432,7 +432,7 @@ let test_sessions_read_the_pool_as_a_resource () =
     Spindle.Test.browser
       (Spindle.Test.app ~resources:[ Spindle.Dep.resource db pool ] routes)
   in
-  ignore (Spindle.Test.Browser.call b `POST "/sign-in");
+  ignore (Spindle.Test.Browser.call b `POST "/sign-in" : Spindle.Test.response);
   Alcotest.(check string)
     "found in the table" "kim" (Spindle.Test.Browser.call b `GET "/me").body
 

@@ -227,7 +227,9 @@ let counted =
      Ok
        (Spindle.Response.stream ~length:5 (fun send ->
             let ( let* ) = Result.bind in
-            let* () = send (String.sub sent 0 (min 2 (String.length sent))) in
+            let* () =
+              send (String.sub sent 0 (Int.min 2 (String.length sent)))
+            in
             if String.length sent > 2 then
               send (String.sub sent 2 (String.length sent - 2))
             else Ok ())))
@@ -522,8 +524,9 @@ let test_a_client_gone_before_its_continue_is_a_value () =
            Eio.Promise.resolve saw "an error";
            Error e
        | exception ex ->
+           let bt = Printexc.get_raw_backtrace () in
            Eio.Promise.resolve saw (Printexc.to_string ex);
-           raise ex)
+           Printexc.raise_with_backtrace ex bt)
   in
   In_memory.run @@ fun env ->
   Eio.Switch.run @@ fun sw ->

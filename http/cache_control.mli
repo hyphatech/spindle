@@ -1,6 +1,9 @@
 (** [Cache-Control], as RFC 9111 §5.2 writes it: directives, each with an
     argument or none.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     {[
     Cache_control.parse {|max-age=60, private="Set-Cookie"|}
     = Ok [ ("max-age", Some "60"); ("private", Some "Set-Cookie") ]

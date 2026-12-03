@@ -170,7 +170,7 @@ let skip_preamble t =
           Ok ()
       | None ->
           t.position <-
-            max t.position
+            Int.max t.position
               (Buffer.length t.buffer - String.length t.delimiter + 1);
           let* got = pull_more t in
           if got then search () else malformed "the body has no boundary"
@@ -252,7 +252,7 @@ let read_part_head t =
             if available t > t.max_head then Error Head_too_large
             else
               let searched =
-                max 0 (available t - (String.length blank_line - 1))
+                Int.max 0 (available t - (String.length blank_line - 1))
               in
               let* got = pull_more t in
               if got then search ~searched

@@ -1,7 +1,10 @@
 (** HTTP as both ends speak it: what a server and a client share, and what an
     application names -- statuses, methods, fields and the values they carry,
     the messages spoken after HTTP, and what a line is logged with. Each
-    module's [.mli] is its reference. *)
+    module's [.mli] is its reference.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt]. *)
 
 (** {1 Messages} *)
 

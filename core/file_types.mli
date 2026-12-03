@@ -1,5 +1,7 @@
 (** A file's media type by its name, and the precompressed siblings a build
-    writes beside it, shared by {!Static} and {!Files}. *)
+    writes beside it, shared by {!Static} and {!Files}.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 val content_type : types:(string * string) list -> string -> string
 (** The type of a file by its extension, compared without case, [types] before

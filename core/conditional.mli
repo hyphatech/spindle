@@ -1,5 +1,7 @@
 (** A [GET] of a representation: RFC 9110 §13.2.2's preconditions in their
-    order, then §14's range: one account for every file the framework serves. *)
+    order, then §14's range: one account for every file the framework serves.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type validators = {
   tag : Spindle_http.Etag.t;

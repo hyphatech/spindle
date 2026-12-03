@@ -1,5 +1,8 @@
 (** A connection once a protocol spoken after HTTP has it: a server's after it
-    answered [101 Switching Protocols], a client's after its handshake. *)
+    answered [101 Switching Protocols], a client's after its handshake.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt]. *)
 
 type t = {
   reader : Eio.Buf_read.t;

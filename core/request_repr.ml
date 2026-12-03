@@ -99,7 +99,9 @@ let client_gone t = fst t.client_gone
 
 (* A resolver may be told twice: by the stream that saw the client go, then
    by the exchange as it ends. *)
-let mark_client_gone t = ignore (Eio.Promise.try_resolve (snd t.client_gone) ())
+let mark_client_gone t =
+  ignore (Eio.Promise.try_resolve (snd t.client_gone) () : bool)
+
 let meth t = t.meth
 let version t = t.version
 let target t = t.target

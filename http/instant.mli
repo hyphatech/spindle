@@ -1,6 +1,9 @@
 (** Instants, as a [Ptime.t], and the waits between them, as an [Mtime.Span.t]:
     what a clock is read into, the one place a wait until an instant is worked
-    out, and a sleep for code no Eio loop runs. *)
+    out, and a sleep for code no Eio loop runs.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt]. *)
 
 val of_clock : _ Eio.Time.clock -> Ptime.t
 (** The clock's time now. A clock reads a time within the years 0000 to 9999,

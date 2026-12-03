@@ -1,6 +1,9 @@
 (** A WebSocket's frames, as RFC 6455 §5 spells them: read from a buffer and
     written to one, and nothing about what a conversation of them means.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     A payload is read in pieces, however large it is, so the reader's buffer
     never has to hold a whole frame: a server's is the connection's own, sized
     for a request head. *)

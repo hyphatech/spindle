@@ -1,6 +1,8 @@
 (** A response as it goes out for one request: the status, every header, and
     what follows them.
 
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
+
     One function decides it, and both the server and {!Test.call} use it, so a
     test sees the head the wire gets. The two differ only in [Connection], which
     belongs to the connection and not to the response, and which the server

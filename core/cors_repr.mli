@@ -1,6 +1,8 @@
 (** A CORS policy as the server applies it: what {!Cors.origins} or {!Cors.any}
     makes, and the fields of the Fetch standard's answers it owes a cross-origin
-    request. *)
+    request.
+
+    Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt]. *)
 
 type origins = Origins of string list | Any
 

@@ -1,5 +1,8 @@
 (** What applies to every route: a function from a handler to a handler.
 
+    Its page, with its examples:
+    [$(opam var spindle:doc)/pages/guide/middleware.md].
+
     {[
     let count_requests handler request =
       Atomic.incr count;

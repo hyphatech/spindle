@@ -52,7 +52,7 @@ let remaining t =
   if t.due_at = never then None
   else
     let left = t.due_at - now t.clock in
-    Some (Mtime.Span.of_uint64_ns (Int64.of_int (max 0 left)))
+    Some (Mtime.Span.of_uint64_ns (Int64.of_int (Int.max 0 left)))
 
 let passed t = t.passed
 

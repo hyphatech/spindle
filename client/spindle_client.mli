@@ -1,5 +1,11 @@
 (** Calling another server.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-client:doc)/llms.txt].
+
+    Its page, with its examples:
+    [$(opam var spindle-client:doc)/pages/guide/client.md].
+
     The request is written, and the response read, by [spindle_http] -- the
     reader and writer the server is built on, so the framework has one account
     of where a message ends. A 1xx before the answer is read and dropped, a

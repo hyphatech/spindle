@@ -1,6 +1,9 @@
 (** A message's head, read off a connection: its start line and its fields, and
     nothing a parser could read two ways.
 
+    Its documents, a page for each part:
+    [$(opam var spindle-http:doc)/llms.txt].
+
     A head RFC 9112 forbids is refused rather than repaired, because two readers
     that repair it differently -- this one and a proxy in front of it --
     disagree about where one message ends and the next begins. The one repair

@@ -1,4 +1,7 @@
-(** What watches the statements of every connection the library makes. *)
+(** What watches the statements of every connection the library makes.
+
+    Its documents, a page for each part:
+    [$(opam var spindle-postgres:doc)/llms.txt]. *)
 
 val observer : Rowtype_postgres.observer
 (** Each statement a {!Spindle.Trace.Client} span of the trace the fiber is in,
