@@ -21,7 +21,7 @@ let routes =
   [
     Spindle.put ~summary:"Claim a name"
       Spindle.Path.(s "names" / name)
-      (Spindle.Returns.json_response Name_claim.claim_json
+      (Spindle.Returns.json_response Name_claim.claim_shape
          ~statuses:
            [
              (`Created, "The name was free, and is now claimed.");

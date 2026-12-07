@@ -51,8 +51,8 @@ let routes =
   [
     Spindle.post ~refuses:[ sold_out ]
       Spindle.Path.(s "orders")
-      (Spindle.Returns.json ~status:`Created placed_json)
-      (let+ order = Spindle.json order_json in
+      (Spindle.Returns.json ~status:`Created placed_shape)
+      (let+ order = Spindle.json order_shape in
        place order);
   ]
 
@@ -98,14 +98,14 @@ content-type: application/json
 
 What happened:
 
-- `[@@deriving wiretype]` gives each record a description, `order_json` and
-  `placed_json`. The same value decodes the body, encodes the answer and
+- `[@@deriving wiretype]` gives each record a description, `order_shape` and
+  `placed_shape`. The same value decodes the body, encodes the answer and
   describes the shape in the API's document. A shape the deriver cannot
   describe is written with
   [`wiretype`'s combinators](https://hyphatech.github.io/wiretype/guide/by-hand/).
-- `Spindle.json order_json` reads the body. Types, required fields and bounds
+- `Spindle.json order_shape` reads the body. Types, required fields and bounds
   like `[@min 1]` are checked for you; a body that fails is a `400`.
-- ``Returns.json ~status:`Created placed_json`` declares the answer. The
+- ``Returns.json ~status:`Created placed_shape`` declares the answer. The
   handler returns the plain record and the framework encodes it.
 - `sold_out` is a refusal code, declared once with its status. The route
   lists it in `~refuses`.
@@ -123,7 +123,7 @@ Spindle.get path Returns.html
 Spindle.get path Returns.text
   (let+ ... in Ok "Hello.")                              (* text, 200 *)
 
-Spindle.post path (Returns.json ~status:`Accepted verdict_json)
+Spindle.post path (Returns.json ~status:`Accepted verdict_shape)
   (let+ ... in Ok verdict)                               (* a value, encoded *)
 
 Spindle.post path (Returns.empty ())
@@ -149,11 +149,11 @@ one you reached beside the value:
 
 ```ocaml
 Spindle.put Path.(s "users" / user_id)
-  (Returns.json_response user_json
+  (Returns.json_response user_shape
      ~statuses:[ (`Created, "The user was made."); (`OK, "The user was replaced.") ])
   (let+ pool = db
    and+ id = Spindle.param user_id
-   and+ body = Spindle.json user_json in
+   and+ body = Spindle.json user_shape in
    match upsert pool id body with
    | Ok (`Made u) -> Ok (`Created, u)
    | Ok (`Replaced u) -> Ok (`OK, u)
@@ -236,7 +236,7 @@ The `~detail` goes to the log only.
 - **A `401` code needs `~challenge`**, the `WWW-Authenticate` value, e.g.
   `~challenge:{|Bearer realm="api"|}`.
 - **Your own answer for a bad body**:
-  `Spindle.json ~refusal:(bad_body, "That is not an order.") order_json`,
+  `Spindle.json ~refusal:(bad_body, "That is not an order.") order_shape`,
   where `bad_body` is a code you made with `Refusal.Code.make`. The
   dependency declares it for you. The client gets only your code and
   sentence; the list of problems goes to the log.
@@ -250,7 +250,7 @@ a problem at `form.<name>`:
 let email = Spindle.Form.required "email" Wiretype.string
 let remember = Spindle.Form.checked "remember"
 
-Spindle.post Path.(s "sign-up") (Spindle.Returns.json account_json)
+Spindle.post Path.(s "sign-up") (Spindle.Returns.json account_shape)
   (let+ email = email and+ remember = remember in
    sign_up ~email ~remember)
 ```

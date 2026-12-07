@@ -9,7 +9,7 @@ let routes =
   [
     Spindle.get
       Spindle.Path.(s "hello" / name)
-      (Spindle.Returns.json greeting_json)
+      (Spindle.Returns.json greeting_shape)
       (let+ name = Spindle.param name in
        hello name);
   ]

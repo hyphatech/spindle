@@ -32,9 +32,9 @@ cd hello
 ```
 
 `bin/dune` builds a program named `main` that uses Spindle and Eio's event
-loop. The `preprocess` line lets `[@@deriving wiretype]` write a JSON
-description of each of your types, which the tutorial uses from the next
-page on:
+loop. The `preprocess` line lets `[@@deriving wiretype]` write a description
+of each of your types, `<type>_shape`, which the tutorial uses from the
+next page on:
 
 ```lisp title="bin/dune"
 (executable

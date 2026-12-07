@@ -31,7 +31,7 @@
     let sign_up_route =
       Spindle.post
         Path.(s "sign-up")
-        (Spindle.Returns.json account_json)
+        (Spindle.Returns.json account_shape)
         (let+ email = email and+ remember = remember in
          sign_up ~email ~remember)
     ]} *)

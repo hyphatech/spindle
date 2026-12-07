@@ -6,7 +6,7 @@
     {[
     type room
 
-    let state : (state, room) Event.kind = Event.json "state" state_json
+    let state : (state, room) Event.kind = Event.json "state" state_shape
     let token : (string, room) Event.kind = Event.text "token"
 
     Spindle.get

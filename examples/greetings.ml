@@ -34,7 +34,7 @@ let routes =
       (Spindle.Dep.return languages);
     Spindle.post ~summary:"A greeting, by name" ~refuses:[ unknown_language ]
       Spindle.Path.(s "greetings")
-      (Spindle.Returns.json greeting_json)
-      (let+ request = Spindle.json greeting_request_json in
+      (Spindle.Returns.json greeting_shape)
+      (let+ request = Spindle.json greeting_request_shape in
        greet request);
   ]

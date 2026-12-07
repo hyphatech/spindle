@@ -14,7 +14,7 @@ open Spindle.Syntax
 type said = { text : string } [@@deriving wiretype]
 
 let protocol =
-  Ws.protocol ~client:(Ws.json said_json) ~server:(Ws.json said_json) ()
+  Ws.protocol ~client:(Ws.json said_shape) ~server:(Ws.json said_shape) ()
 
 let echo ws =
   let rec loop () =

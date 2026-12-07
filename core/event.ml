@@ -19,7 +19,7 @@ let encode_data : type a. a data -> a -> (string, string) result =
  fun data v ->
   match data with
   | Json d ->
-      Result.map_error Wiretype.Unwritable.to_string (Wiretype.encode d v)
+      Result.map_error Wiretype.Unwritable.to_string (Wiretype.Json.encode d v)
   | Text -> Ok v
 
 (* A value that cannot be encoded is our bug, logged here where the kind is

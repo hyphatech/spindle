@@ -11,7 +11,7 @@ Every route has four parts:
 ```ocaml
 Spindle.get                                  (* 1. the method *)
   Spindle.Path.(s "todos" / id)              (* 2. the path: /todos/{id} *)
-  (Spindle.Returns.json todo_json)           (* 3. what it answers *)
+  (Spindle.Returns.json todo_shape)           (* 3. what it answers *)
   (let+ id = Spindle.param id in             (* 4. what it reads, *)
    get_todo id)                              (*    and what it does with it *)
 ```
@@ -70,23 +70,23 @@ let routes =
   [
     Spindle.get
       Spindle.Path.(s "todos")
-      (Spindle.Returns.json (Wiretype.list todo_json))
+      (Spindle.Returns.json (Wiretype.list todo_shape))
       (let+ () = Spindle.Dep.return () in
        list_todos ());
     Spindle.get
       Spindle.Path.(s "todos" / id)
-      (Spindle.Returns.json todo_json)
+      (Spindle.Returns.json todo_shape)
       (let+ id = Spindle.param id in
        get_todo id);
     Spindle.post
       Spindle.Path.(s "todos")
-      (Spindle.Returns.json ~status:`Created todo_json)
-      (let+ draft = Spindle.json draft_json in
+      (Spindle.Returns.json ~status:`Created todo_shape)
+      (let+ draft = Spindle.json draft_shape in
        add_todo draft);
     Spindle.put
       Spindle.Path.(s "todos" / id)
-      (Spindle.Returns.json todo_json)
-      (let+ id = Spindle.param id and+ draft = Spindle.json draft_json in
+      (Spindle.Returns.json todo_shape)
+      (let+ id = Spindle.param id and+ draft = Spindle.json draft_shape in
        replace_todo id draft);
     Spindle.delete
       Spindle.Path.(s "todos" / id)
@@ -127,13 +127,13 @@ $ curl localhost:8080/todos/seven
   call it once, when the routes are built, and answer that same list for
   ever.
 - **`GET /todos/{id}`** reads the `id` with `Spindle.param`.
-- **`POST /todos`** reads a JSON body with `Spindle.json draft_json`, and
+- **`POST /todos`** reads a JSON body with `Spindle.json draft_shape`, and
   answers `201 Created` through `~status`.
 - **`PUT /todos/{id}`** reads two things, joined with `and+`.
 - **`DELETE /todos/{id}`** answers `Spindle.Returns.empty ()`: `204 No
   Content`.
 
-`[@@deriving wiretype]` writes `todo_json` and `draft_json` from the types.
+`[@@deriving wiretype]` writes `todo_shape` and `draft_shape` from the types.
 [Request bodies](bodies.md) covers that; keeping the todos
 for real is the [database](database.md) page.
 
@@ -211,7 +211,7 @@ let routes =
        user_text id);
     Spindle.get
       Spindle.Path.(s "api" / s "users" / user_id / name)
-      (Spindle.Returns.json user_json)
+      (Spindle.Returns.json user_shape)
       (let+ id = Spindle.param user_id and+ name = Spindle.param name in
        user_answer id name);
   ]

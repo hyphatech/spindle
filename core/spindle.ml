@@ -203,7 +203,7 @@ let json ?refusal ?(examples = []) t =
     ~need:(Dep.Json { description = t; examples })
     (fun s ->
       let s = if String.equal (String.trim s) "" then "{}" else s in
-      match Wiretype.decode t s with
+      match Wiretype.Json.decode t s with
       | Ok v -> Ok v
       | Error problems -> (
           match refusal with

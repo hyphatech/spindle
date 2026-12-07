@@ -86,7 +86,7 @@ when nobody is waiting any more:
 
 ```ocaml
 let export =
-  Spindle_mcp.tool "export" query_json report_json
+  Spindle_mcp.tool "export" query_shape report_shape
     (let+ db = Db.pool
      and+ call = Spindle_mcp.call
      and+ gone = Spindle.client_gone in
@@ -116,11 +116,11 @@ type confirm = { ok : bool } [@@deriving wiretype]
 
 let sure =
   Spindle_mcp.Question.form "confirm"
-    ~message:"Delete the folder and all it holds?" confirm_json
+    ~message:"Delete the folder and all it holds?" confirm_shape
 
 let delete =
   Spindle_mcp.tool "delete_folder" ~asks:[ Spindle_mcp.Question.declare sure ]
-    folder_json Wiretype.string
+    folder_shape Wiretype.string
     (let+ db = Db.pool and+ call = Spindle_mcp.call in
      fun folder ->
        match Spindle_mcp.answer call sure with
@@ -146,8 +146,8 @@ and a tool may need a scope:
 
 ```ocaml
 let forecast =
-  Spindle_mcp.tool "get_forecast" ~scope:"weather:read" query_json
-    forecast_json (...)
+  Spindle_mcp.tool "get_forecast" ~scope:"weather:read" query_shape
+    forecast_shape (...)
 
 let routes =
   let served = Spindle_mcp.routes ~auth ~name ~version [ forecast ] in

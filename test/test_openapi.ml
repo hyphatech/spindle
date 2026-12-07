@@ -243,7 +243,7 @@ let test_what_is_loose_is_reported () =
   let loose =
     Wiretype.Object.map ~kind:"loose" (fun c j -> (c, j))
     |> Wiretype.Object.mem "colour" colour ~enc:fst
-    |> Wiretype.Object.mem "anything" Wiretype.Value.json ~enc:snd
+    |> Wiretype.Object.mem "anything" Wiretype.Value.shape ~enc:snd
     |> Wiretype.Object.finish
   in
   let a =

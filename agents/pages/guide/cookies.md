@@ -75,7 +75,7 @@ read them are values like any other:
 
 ```ocaml
 let prefs =
-  Spindle.Cookie.encrypted ~max_age:Mtime.Span.(30 * day) "prefs" prefs_json
+  Spindle.Cookie.encrypted ~max_age:Mtime.Span.(30 * day) "prefs" prefs_shape
 
 let who =
   Spindle.Cookie.signed ~max_age:Mtime.Span.(8 * hour) "who" Wiretype.string
@@ -144,7 +144,7 @@ let session =
     ~store:(Spindle.Dep.return (Spindle.Session.memory ()))
     ~idle:Mtime.Span.(14 * day)
     ~absolute:Mtime.Span.(90 * day)
-    visit_json
+    visit_shape
 
 let user = Spindle.Path.string "user"
 
@@ -230,7 +230,7 @@ Each answers a `result` whose `Error` is a refusal: a store that fails is a
         ~store:(Spindle_sqlite.Session.store db)
         ~idle:Mtime.Span.(14 * day)
         ~absolute:Mtime.Span.(90 * day)
-        visit_json
+        visit_shape
     ```
 
     Its table, `spindle_sessions`, is a migration the package installs,

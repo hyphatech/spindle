@@ -17,7 +17,7 @@ Every route has four parts:
 ```ocaml
 Spindle.get                                  (* 1. the method *)
   Spindle.Path.(s "todos" / id)              (* 2. the path: /todos/{id} *)
-  (Spindle.Returns.json todo_json)           (* 3. what it answers *)
+  (Spindle.Returns.json todo_shape)           (* 3. what it answers *)
   (let+ id = Spindle.param id in             (* 4. what it reads, *)
    get_todo id)                              (*    and what it does with it *)
 ```
@@ -72,13 +72,13 @@ $ curl localhost:8080/todos/seven
   call it once, when the routes are built, and answer that same list for
   ever.
 - **`GET /todos/{id}`** reads the `id` with `Spindle.param`.
-- **`POST /todos`** reads a JSON body with `Spindle.json draft_json`, and
+- **`POST /todos`** reads a JSON body with `Spindle.json draft_shape`, and
   answers `201 Created` through `~status`.
 - **`PUT /todos/{id}`** reads two things, joined with `and+`.
 - **`DELETE /todos/{id}`** answers `Spindle.Returns.empty ()`: `204 No
   Content`.
 
-`[@@deriving wiretype]` writes `todo_json` and `draft_json` from the types.
+`[@@deriving wiretype]` writes `todo_shape` and `draft_shape` from the types.
 [Request bodies](/spindle/tutorial/bodies/) covers that; keeping the todos
 for real is the [database](/spindle/tutorial/database/) page.
 

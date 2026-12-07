@@ -57,7 +57,7 @@ let routes =
   [
     Spindle.get
       Spindle.Path.(s "fahrenheit")
-      (Spindle.Returns.json reading_json)
+      (Spindle.Returns.json reading_shape)
       (let+ celsius = celsius in
        to_fahrenheit celsius);
   ]

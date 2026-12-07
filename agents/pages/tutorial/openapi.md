@@ -67,8 +67,8 @@ let routes =
   [
     Spindle.post
       Spindle.Path.(s "split")
-      (Spindle.Returns.json share_json)
-      (let+ b = Spindle.json bill_json in
+      (Spindle.Returns.json share_shape)
+      (let+ b = Spindle.json bill_shape in
        split b);
   ]
 
@@ -133,8 +133,8 @@ let routes =
       (Spindle.Dep.return languages);
     Spindle.post ~summary:"A greeting, by name" ~refuses:[ unknown_language ]
       Spindle.Path.(s "greetings")
-      (Spindle.Returns.json greeting_json)
-      (let+ request = Spindle.json greeting_request_json in
+      (Spindle.Returns.json greeting_shape)
+      (let+ request = Spindle.json greeting_request_shape in
        greet request);
   ]
 ```
@@ -224,5 +224,5 @@ read the document:
 - **Enums and bounds** are in the schema exactly as the decoder checks them.
 - **The report lists what is loose**: a route that may read more than it
   declares (a `Dep.bind`, or `Dep.of_request` without `~needs`) and any
-  `Wiretype.Value.json`. An empty report means the document says everything.
+  `Wiretype.Value.shape`. An empty report means the document says everything.
 - A route over the rest of the path, such as `Static.directory`, is left out.

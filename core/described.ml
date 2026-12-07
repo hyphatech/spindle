@@ -73,7 +73,9 @@ let route_name (i : Route.info) =
   Spindle_http.Meth.to_string i.meth ^ " " ^ i.pattern
 
 let encode_examples description vs =
-  List.filter_map (fun v -> Result.to_option (Wiretype.encode description v)) vs
+  List.filter_map
+    (fun v -> Result.to_option (Wiretype.Json.encode description v))
+    vs
 
 let listed_statuses statuses =
   List.map (fun (s, doc) -> (Spindle_http.Status.to_int s, Some doc)) statuses
@@ -185,7 +187,8 @@ let body_of ctx (i : Route.info) =
                  examples = encode_examples description vs;
                  (* Spindle.json reads an empty body as {}, so the body is
                     required exactly where {} does not decode. *)
-                 required = Result.is_error (Wiretype.decode description "{}");
+                 required =
+                   Result.is_error (Wiretype.Json.decode description "{}");
                })
       | Dep.Path _ | Dep.Query _ | Dep.Header _ | Dep.Cookie _ | Dep.Field _
       | Dep.File _ | Dep.Custom _ | Dep.Resource _ ->

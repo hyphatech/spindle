@@ -9,8 +9,8 @@
 
     {[
     let forecast =
-      Spindle_mcp.tool "get_forecast" ~scope:"weather:read" query_json
-        forecast_json
+      Spindle_mcp.tool "get_forecast" ~scope:"weather:read" query_shape
+        forecast_shape
         (let+ db = Db.pool in
          fun query -> Forecast.find db query)
 

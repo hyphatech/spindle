@@ -29,8 +29,8 @@ let no_such_city =
 
 let get_forecast =
   Spindle_mcp.tool "get_forecast" ~title:"Forecast"
-    ~doc:"Today's temperature in a city, in degrees Celsius." query_json
-    forecast_json
+    ~doc:"Today's temperature in a city, in degrees Celsius." query_shape
+    forecast_shape
     (let+ weather = weather in
      fun (q : query) ->
        match weather q.city with
@@ -125,7 +125,7 @@ when nobody is waiting any more:
 
 ```ocaml
 let export =
-  Spindle_mcp.tool "export" query_json report_json
+  Spindle_mcp.tool "export" query_shape report_shape
     (let+ db = Db.pool
      and+ call = Spindle_mcp.call
      and+ gone = Spindle.client_gone in
@@ -155,11 +155,11 @@ type confirm = { ok : bool } [@@deriving wiretype]
 
 let sure =
   Spindle_mcp.Question.form "confirm"
-    ~message:"Delete the folder and all it holds?" confirm_json
+    ~message:"Delete the folder and all it holds?" confirm_shape
 
 let delete =
   Spindle_mcp.tool "delete_folder" ~asks:[ Spindle_mcp.Question.declare sure ]
-    folder_json Wiretype.string
+    folder_shape Wiretype.string
     (let+ db = Db.pool and+ call = Spindle_mcp.call in
      fun folder ->
        match Spindle_mcp.answer call sure with
@@ -185,8 +185,8 @@ and a tool may need a scope:
 
 ```ocaml
 let forecast =
-  Spindle_mcp.tool "get_forecast" ~scope:"weather:read" query_json
-    forecast_json (...)
+  Spindle_mcp.tool "get_forecast" ~scope:"weather:read" query_shape
+    forecast_shape (...)
 
 let routes =
   let served = Spindle_mcp.routes ~auth ~name ~version [ forecast ] in
@@ -448,8 +448,8 @@ let () =
         (fun (t : Spindle_mcp_client.tool) -> print_endline t.name)
         tools;
       match
-        Spindle_mcp_client.call weather "get_forecast" query_json
-          { city = "Paris" } forecast_json
+        Spindle_mcp_client.call weather "get_forecast" query_shape
+          { city = "Paris" } forecast_shape
       with
       | Ok f -> Printf.printf "%s: %d°C\n" f.city f.celsius
       | Error e -> prerr_endline (Spindle_mcp_client.error_to_string e))

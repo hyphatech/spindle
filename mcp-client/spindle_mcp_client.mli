@@ -11,8 +11,8 @@
 
     let* tools = Spindle_mcp_client.tools weather in
     let* forecast =
-      Spindle_mcp_client.call weather "get_forecast" query_json
-        { city = "Paris" } forecast_json
+      Spindle_mcp_client.call weather "get_forecast" query_shape
+        { city = "Paris" } forecast_shape
     in
     ...
     ]}

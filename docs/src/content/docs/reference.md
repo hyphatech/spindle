@@ -21,7 +21,7 @@ it as a module (`Spindle_http`).
 | `spindle-mcp` | `spindle-mcp` | A Model Context Protocol server: the routes an agent calls tools and reads and watches resources through |
 | `spindle-mcp-client` | `spindle-mcp-client`, `spindle-mcp-client.protocol` | Calling another server's tools, and reading and watching its resources, over MCP, which installs and links no framework, and MCP's messages, which both ends share |
 | `spindle-cli` | `spindle-cli` | An application's command line: its API's document, Zod schemas and Melange client |
-| [`wiretype`, `ppx_wiretype`](https://hyphatech.github.io/wiretype/) | `wiretype`, `ppx_wiretype` | JSON as descriptions, and the deriver that writes one, released on their own; installed with `spindle` |
+| [`wiretype`, `ppx_wiretype`](https://hyphatech.github.io/wiretype/) | `wiretype`, `ppx_wiretype` | Data contracts, and the deriver that writes one, released on their own and installed with `spindle` |
 | [`rowtype`, `rowtype-sqlite`, `rowtype-postgres`, `rowtype-migrate`](https://hyphatech.github.io/rowtype/) | the same | A statement described once, its SQLite and Postgres backends, and migrations, released on their own; `spindle-sqlite` and `spindle-postgres` each install `rowtype` and their backend, and `rowtype-migrate` is installed beside them (`opam install rowtype-migrate`), which builds the dialect of each backend installed |
 | [`postgres-eio`](https://hyphatech.github.io/postgres-eio/) | `postgres-eio` | The Postgres driver, released on its own |
 
@@ -62,7 +62,7 @@ Each is released and documented on its own site, and links here go to its
 reference there.
 
 - [`Wiretype`](https://hyphatech.github.io/wiretype/reference/wiretype/Wiretype/index.html)
-  -- JSON as descriptions, and what `[@@deriving wiretype]` writes.
+  -- data contracts, and what `[@@deriving wiretype]` writes.
 - [`Rowtype`](https://hyphatech.github.io/rowtype/reference/rowtype/Rowtype/index.html)
   -- a statement described once.
 - [`Rowtype_sqlite`](https://hyphatech.github.io/rowtype/reference/rowtype-sqlite/Rowtype_sqlite/index.html)

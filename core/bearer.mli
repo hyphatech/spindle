@@ -17,7 +17,7 @@
          Ok c.subject)
 
     let notes =
-      Spindle.get Path.(s "notes") (Returns.json notes_json)
+      Spindle.get Path.(s "notes") (Returns.json notes_shape)
         (let+ () = Spindle.Bearer.scope auth "notes:read" and+ ... in ...)
 
     let () =
