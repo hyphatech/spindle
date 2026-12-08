@@ -27,7 +27,7 @@ val document :
 val report : App.t -> string list
 (** Every place described loosely, each saying where: a route that may read more
     than it says (a [bind], a dependency with no [~needs]), and a value that may
-    be any JSON ([Wiretype.Value.json]). Empty is a document that says
+    be any JSON ([Wiretype.Value.shape]). Empty is a document that says
     everything. *)
 
 val make :

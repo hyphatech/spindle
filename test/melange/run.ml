@@ -207,4 +207,5 @@ let () =
            ^ " cases hold");
          exit (if !failures = 0 then 0 else 1);
          Js.Promise.resolve ())
-       all)
+       all
+      : unit Js.Promise.t)

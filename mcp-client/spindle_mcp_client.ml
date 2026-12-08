@@ -118,8 +118,25 @@ let safe_integer = 9007199254740991.
 let mirrored_value = function
   | Value.String s -> Some s
   | Value.Bool b -> Some (if b then "true" else "false")
+  | Value.Int n when Float.abs (Int64.to_float n) <= safe_integer ->
+      Some (Int64.to_string n)
   | Value.Number f when Float.is_integer f && Float.abs f <= safe_integer ->
       Some (Printf.sprintf "%.0f" f)
+  | _ -> None
+
+(* A number as a double, which wiretype reads as an [Int] where it is written
+   with no fraction and no exponent. *)
+let number = function
+  | Value.Int n -> Some (Int64.to_float n)
+  | Value.Number f -> Some f
+  | _ -> None
+
+(* A whole number an [int] holds, however it is written. *)
+let integer = function
+  | Value.Int n when Int64.equal (Int64.of_int (Int64.to_int n)) n ->
+      Some (Int64.to_int n)
+  | Value.Number f when Float.is_integer f && Float.abs f <= safe_integer ->
+      Some (int_of_float f)
   | _ -> None
 
 let rec at path v =
@@ -141,7 +158,7 @@ let response ~content_type body =
     | Error why -> Error (`Unreadable why)
     | Ok events -> (
         let is_response (e : Event_stream.event) =
-          match Wiretype.decode Value.json e.data with
+          match Wiretype.Json.decode Value.shape e.data with
           | Ok v -> Option.is_some (member "id" v)
           | Error _ -> false
         in
@@ -271,7 +288,7 @@ let message ?progress_token t ~meth ?name ?(mirrored = []) params =
     Value.Object
       [
         ("jsonrpc", Value.String "2.0");
-        ("id", Value.Number (float_of_int id));
+        ("id", Value.Int (Int64.of_int id));
         ("method", Value.String meth);
         ("params", Value.Object (params @ [ ("_meta", meta) ]));
       ]
@@ -279,7 +296,7 @@ let message ?progress_token t ~meth ?name ?(mirrored = []) params =
   let* text =
     Result.map_error
       (fun e -> `Unsent (Wiretype.Unwritable.to_string e))
-      (Wiretype.encode Value.json body)
+      (Wiretype.Json.encode Value.shape body)
   in
   let headers =
     [
@@ -309,24 +326,21 @@ let request ?progress t ~meth ?name ?mirrored params =
   let on_event =
     Option.map
       (fun tell (e : Event_stream.event) ->
-        match Wiretype.decode Value.json e.data with
+        match Wiretype.Json.decode Value.shape e.data with
         | Ok v -> (
             match (string_member "method" v, member "params" v) with
             | Some "notifications/progress", Some p
               when Option.equal Value.equal (member "progressToken" p)
                      (Some token) -> (
-                match member "progress" p with
-                | Some (Value.Number progress) ->
+                match Option.bind (member "progress" p) number with
+                | Some progress ->
                     tell
                       {
                         progress;
-                        total =
-                          (match member "total" p with
-                          | Some (Value.Number n) -> Some n
-                          | _ -> None);
+                        total = Option.bind (member "total" p) number;
                         message = string_member "message" p;
                       }
-                | _ -> ())
+                | None -> ())
             | _ -> ())
         | Error _ -> ())
       progress
@@ -341,19 +355,17 @@ let request ?progress t ~meth ?name ?mirrored params =
       (Result.bind (response ~content_type answer.body) (fun data ->
            Result.map_error
              (fun _ -> `Unreadable "no JSON")
-             (Wiretype.decode Value.json data)))
+             (Wiretype.Json.decode Value.shape data)))
   in
   match json with
   | Some v -> (
       match (member "error" v, member "result" v, member "id" v) with
       | Some e, _, _ ->
           refused
-            (match member "code" e with
-            | Some (Value.Number c) -> Some (int_of_float c)
-            | _ -> None)
+            (Option.bind (member "code" e) integer)
             (Option.value (string_member "message" e) ~default:"")
-      | None, Some result, Some (Value.Number n)
-        when Float.equal n (float_of_int id) ->
+      | None, Some result, Some n
+        when Option.equal Int.equal (integer n) (Some id) ->
           Ok result
       | None, Some _, _ -> Error (`Unreadable "a response to another request")
       | None, None, _ ->
@@ -720,7 +732,7 @@ let listen ?(read_timeout = listen_read_timeout) t uris f =
   let ours v =
     Option.equal Value.equal
       (at [ "_meta"; "io.modelcontextprotocol/subscriptionId" ] v)
-      (Some (Value.Number (float_of_int id)))
+      (Some (Value.Int (Int64.of_int id)))
   in
   let is_stream (answer : _ Spindle_client.response) =
     match
@@ -749,7 +761,7 @@ let listen ?(read_timeout = listen_read_timeout) t uris f =
   and each answer reader acknowledged = function
     | [] -> read answer reader acknowledged
     | (e : Event_stream.event) :: rest -> (
-        let v = Result.to_option (Wiretype.decode Value.json e.data) in
+        let v = Result.to_option (Wiretype.Json.decode Value.shape e.data) in
         let params = Option.bind v (member "params") in
         let tell n k =
           match f n with `Continue -> k () | `Stop -> Ended Stopped
@@ -759,8 +771,7 @@ let listen ?(read_timeout = listen_read_timeout) t uris f =
             Option.bind v (member "id"),
             Option.bind v (member "result") )
         with
-        | _, Some (Value.Number n), Some _ when Float.equal n (float_of_int id)
-          ->
+        | _, Some n, Some _ when Option.equal Int.equal (integer n) (Some id) ->
             Ended Completed
         | Some "notifications/subscriptions/acknowledged", _, _
           when (not acknowledged) && Option.fold ~none:false ~some:ours params
@@ -822,14 +833,12 @@ let listen ?(read_timeout = listen_read_timeout) t uris f =
       let refused code message =
         Error (`Refused { status = answer.status; code; message })
       in
-      match Result.to_option (Wiretype.decode Value.json answer.body) with
+      match Result.to_option (Wiretype.Json.decode Value.shape answer.body) with
       | Some v -> (
           match member "error" v with
           | Some e ->
               refused
-                (match member "code" e with
-                | Some (Value.Number c) -> Some (int_of_float c)
-                | _ -> None)
+                (Option.bind (member "code" e) integer)
                 (Option.value (string_member "message" e) ~default:"")
           | None ->
               refused None

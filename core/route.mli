@@ -11,7 +11,7 @@
     let order =
       Spindle.get ~refuses:[ gone ]
         Path.(s "orders" / order_id)
-        (Returns.json order_json)
+        (Returns.json order_shape)
         (let+ id = Spindle.param order_id and+ now = Spindle.now in
          find_order id ~now)
     ]}
@@ -33,7 +33,7 @@ type t = Route_repr.t
       Spindle.post
         ~limits:(Spindle.Route.Limits.make ~max_body:(64 * 1024 * 1024) ())
         Path.(s "import")
-        (Returns.json receipt_json)
+        (Returns.json receipt_shape)
         (let+ body = Spindle.body_stream () in
          save body)
     ]} *)

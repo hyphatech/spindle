@@ -90,14 +90,14 @@ let refusal (r : Refusal.t) =
     make ~status:(Refusal.status r) ~headers:r.headers
       ~content_type:"application/json"
       (Result.value
-         (Wiretype.encode refusal_json
+         (Wiretype.Json.encode refusal_json
             (Refusal.Code.name r.code, r.message, r.problems))
          ~default:{|{"error":"internal"}|})
   in
   { answer with refused = Some r }
 
 let json ?status ?headers ?cookies t v =
-  match Wiretype.encode t v with
+  match Wiretype.Json.encode t v with
   | Ok body ->
       make ?status ?headers ?cookies ~content_type:"application/json" body
   | Error e ->

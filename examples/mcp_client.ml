@@ -20,8 +20,8 @@ let () =
         (fun (t : Spindle_mcp_client.tool) -> print_endline t.name)
         tools;
       match
-        Spindle_mcp_client.call weather "get_forecast" query_json
-          { city = "Paris" } forecast_json
+        Spindle_mcp_client.call weather "get_forecast" query_shape
+          { city = "Paris" } forecast_shape
       with
       | Ok f -> Printf.printf "%s: %d°C\n" f.city f.celsius
       | Error e -> prerr_endline (Spindle_mcp_client.error_to_string e))

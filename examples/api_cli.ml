@@ -18,7 +18,7 @@ let routes =
   [
     Spindle.get ~summary:"One note"
       Spindle.Path.(s "notes" / note_id)
-      (Spindle.Returns.json note_json)
+      (Spindle.Returns.json note_shape)
       (let+ id = Spindle.param note_id in
        Ok { id; text = "Buy milk" });
   ]

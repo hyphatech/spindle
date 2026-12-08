@@ -1552,7 +1552,7 @@ module Oauth = struct
           match fetch client url with
           | Error _ -> first rest
           | Ok body -> (
-              match Wiretype.decode Value.json body with
+              match Wiretype.Json.decode Value.shape body with
               | Error _ -> Error (url ^ " is no JSON")
               | Ok m -> (
                   match string_member "issuer" m with
@@ -1747,7 +1747,7 @@ module Oauth = struct
             match fetch o.client url with
             | Error _ -> first rest
             | Ok body -> (
-                match Wiretype.decode Value.json body with
+                match Wiretype.Json.decode Value.shape body with
                 | Error _ -> oauth_error (url ^ " is no JSON")
                 | Ok m -> (
                     match string_member "resource" m with
@@ -1821,7 +1821,7 @@ module Oauth = struct
     with
     | Error e -> Error e
     | Ok answer -> (
-        match Wiretype.decode Value.json answer.body with
+        match Wiretype.Json.decode Value.shape answer.body with
         | Error _ -> oauth_error "the token endpoint answered no JSON"
         | Ok v -> (
             match (answer.status, string_member "access_token" v) with
@@ -1847,12 +1847,18 @@ module Oauth = struct
         | Some r -> Some r
         | None -> previous);
       expires =
-        (match member "expires_in" v with
-        | Some (Value.Number s) when s > 0. ->
-            Some
-              (Spindle_http.Instant.add now
-                 (Mtime.Span.of_uint64_ns (Int64.of_float (s *. 1e9))))
-        | _ -> None);
+        (let seconds =
+           match member "expires_in" v with
+           | Some (Value.Int s) -> Some (Int64.to_float s)
+           | Some (Value.Number s) -> Some s
+           | _ -> None
+         in
+         match seconds with
+         | Some s when s > 0. ->
+             Some
+               (Spindle_http.Instant.add now
+                  (Mtime.Span.of_uint64_ns (Int64.of_float (s *. 1e9))))
+         | _ -> None);
       scopes =
         (match string_member "scope" v with
         | Some s ->

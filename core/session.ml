@@ -154,7 +154,7 @@ let expiry t ~created =
   else idle_ends
 
 let save t ~digest ~created data =
-  match Wiretype.encode t.sessions.description data with
+  match Wiretype.Json.encode t.sessions.description data with
   | Error m ->
       Error (failed ("a session's data: " ^ Wiretype.Unwritable.to_string m))
   | Ok text ->
@@ -196,7 +196,7 @@ let read t =
           Ok Absent
       | Some e when not (Ptime.is_later e.expires ~than:t.now) -> ended t digest
       | Some e -> (
-          match Wiretype.decode t.sessions.description e.data with
+          match Wiretype.Json.decode t.sessions.description e.data with
           | Error _ ->
               L.debug (fun m ->
                   m "a session's data no longer reads, so it is ended");

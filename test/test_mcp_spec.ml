@@ -122,6 +122,19 @@ let test_a_message_is_one_request () =
       );
     ]
 
+(* basic §Messages: an integer id is answered with that id, digit for
+   digit, past 2^53 too, where a double would have rounded it. *)
+let test_an_id_is_answered_as_sent () =
+  let r =
+    post
+      ~headers:(well_formed_headers "tools/list")
+      (Printf.sprintf
+         {|{"jsonrpc":"2.0","id":9007199254740993,"method":"tools/list","params":{%s}}|}
+         meta)
+  in
+  check_status "a large id" 200 r;
+  check_string "its id" "9007199254740993" (text [ "id" ] r)
+
 (* basic §_meta: a request without its version and its capabilities is
    malformed, -32602, 400. *)
 let test_a_request_carries_its_version_and_capabilities () =
@@ -1971,6 +1984,8 @@ let () =
         [
           Alcotest.test_case "basic §Messages: a message is one request" `Quick
             test_a_message_is_one_request;
+          Alcotest.test_case "basic §Messages: an id is answered as sent" `Quick
+            test_an_id_is_answered_as_sent;
           Alcotest.test_case "basic §_meta: the version and capabilities" `Quick
             test_a_request_carries_its_version_and_capabilities;
           Alcotest.test_case "basic §Responses: complete, naming the server"

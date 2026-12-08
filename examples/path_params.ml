@@ -27,7 +27,7 @@ let routes =
        user_text id);
     Spindle.get
       Spindle.Path.(s "api" / s "users" / user_id / name)
-      (Spindle.Returns.json user_json)
+      (Spindle.Returns.json user_shape)
       (let+ id = Spindle.param user_id and+ name = Spindle.param name in
        user_answer id name);
   ]

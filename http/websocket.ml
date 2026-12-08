@@ -245,7 +245,7 @@ let encode : type a. a message -> a -> a encoded =
  fun message v ->
   match message with
   | Json d -> (
-      match Wiretype.encode d v with
+      match Wiretype.Json.encode d v with
       | Ok s -> Ok (Frame.Text, s)
       | Error m -> Error (Wiretype.Unwritable.to_string m))
   | Text when String.is_valid_utf_8 v -> Ok (Frame.Text, v)
@@ -271,7 +271,7 @@ let decode_data : type a. a message -> data -> (a, ended) result =
         (fun problems ->
           Undecodable
             (String.concat "; " (List.map Wiretype.Problem.to_string problems)))
-        (Wiretype.decode d s)
+        (Wiretype.Json.decode d s)
   | Text, Text_data s -> Ok s
   | Binary, Binary_data s -> Ok s
   (* Unreachable: the reader refuses a kind the socket does not carry. *)

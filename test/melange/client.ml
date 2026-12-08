@@ -55,10 +55,15 @@ end
 
 (* JavaScript's own, where OCaml's standard library has no word for it. *)
 external char_code_at : string -> int -> float = "charCodeAt" [@@mel.send]
-external code_point_at : string -> int -> float = "codePointAt" [@@mel.send]
 external is_integer : float -> bool = "isInteger" [@@mel.scope "Number"]
 external is_finite : float -> bool = "isFinite" [@@mel.scope "Number"]
 external js_string : float -> string = "String"
+
+(* A whole double as a BigInt, whose text is its digits exactly. *)
+type bigint
+
+external bigint : float -> bigint = "BigInt"
+external bigint_string : bigint -> string = "String"
 
 external set_utc_full_year : Js.Date.t -> float -> float -> float -> float
   = "setUTCFullYear"
@@ -77,6 +82,19 @@ external utc_seconds : Js.Date.t -> float = "getUTCSeconds" [@@mel.send]
 
 external utc_milliseconds : Js.Date.t -> float = "getUTCMilliseconds"
 [@@mel.send]
+
+(* An object's own member, never one it inherits: [constructor] is no member
+   of [{}]. *)
+external has_own : 'a Js.Dict.t -> string -> bool = "hasOwn"
+[@@mel.scope "Object"]
+
+(* An object made with no prototype, the only one this module passes. *)
+external object_create : unit Js.null -> 'a Js.Dict.t = "create"
+[@@mel.scope "Object"]
+
+(* An object that inherits nothing, so [__proto__] set on it is a member of
+   its own, as JSON.parse makes one. *)
+let bare () = object_create Js.null
 
 external url_can_parse : string -> bool = "canParse" [@@mel.scope "URL"]
 external to_lower_case : string -> string = "toLowerCase" [@@mel.send]
@@ -408,8 +426,8 @@ end = struct
       c = 56. || c = 57. || c = 97. || c = 98. || c = 65. || c = 66.
     in
     let special =
-      s = "00000000-0000-0000-0000-000000000000"
-      || s = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+      String.equal s "00000000-0000-0000-0000-000000000000"
+      || String.equal s "ffffffff-ffff-ffff-ffff-ffffffffffff"
     in
     shaped
     &&
@@ -440,16 +458,27 @@ module Wire = struct
 
   exception Enough
 
+  (* Raised past [max_depth], which ends the reading or the writing as the
+     server's does. *)
+  exception Deep
+
   type ctx = {
     mutable problems : Problem.t list;
     mutable listed : int;
     limit : int;
+    mutable depth : int;  (** the lists and objects the place is inside *)
   }
 
   type 'a reader = ctx -> path -> Js.Json.t -> 'a option
   type 'a writer = ctx -> path -> 'a -> Js.Json.t option
 
-  let create () = { problems = []; listed = 0; limit = 100 }
+  let create () = { problems = []; listed = 0; limit = 100; depth = 0 }
+
+  (* How deep a document may nest, as the server reads and writes one by
+     default; and how much of a path past it is said, as the server cuts
+     one, so the two place it alike. *)
+  let max_depth = 512
+  let shown = 16
 
   (* A code point a path quotes, as the server does: one that would end a log
      line or reorder the text around it. *)
@@ -460,16 +489,20 @@ module Wire = struct
     || (u >= 0x2066 && u <= 0x2069)
 
   let plain name =
-    name <> ""
+    (not (String.equal name ""))
     &&
     let ok = ref true in
     Array.iter
       (fun ch ->
-        let c = code_point_at ch 0 in
         ok :=
           !ok
-          && (alpha c || digit c || c = 95. || c = 45. || c = 36.
-             || (c >= 128. && not (invisible (int_of_float c)))))
+          &&
+          match Js.String.codePointAt ~index:0 ch with
+          | None -> false
+          | Some u ->
+              let c = float_of_int u in
+              alpha c || digit c || u = 95 || u = 45 || u = 36
+              || (u >= 128 && not (invisible u)))
       (js_array_from name);
     !ok
 
@@ -478,18 +511,20 @@ module Wire = struct
     let b = ref "\"" in
     Array.iter
       (fun ch ->
-        let c = int_of_float (code_point_at ch 0) in
         b :=
           !b
           ^
-          if c = 34 then "\\\""
-          else if c = 92 then "\\\\"
-          else if c = 10 then "\\n"
-          else if c = 13 then "\\r"
-          else if c = 9 then "\\t"
-          else if c < 0x20 || c = 0x7F || invisible c then
-            "\\u" ^ pad_start (to_lower_case (to_radix c 16)) 4 "0"
-          else ch)
+          match Js.String.codePointAt ~index:0 ch with
+          | None -> ch
+          | Some c ->
+              if c = 34 then "\\\""
+              else if c = 92 then "\\\\"
+              else if c = 10 then "\\n"
+              else if c = 13 then "\\r"
+              else if c = 9 then "\\t"
+              else if c < 0x20 || c = 0x7F || invisible c then
+                "\\u" ^ pad_start (to_lower_case (to_radix c 16)) 4 "0"
+              else ch)
       (js_array_from name);
     !b ^ "\""
 
@@ -497,7 +532,7 @@ module Wire = struct
     let b = ref "" in
     let name n =
       if plain n then (
-        if !b <> "" then b := !b ^ ".";
+        if not (String.equal !b "") then b := !b ^ ".";
         b := !b ^ n)
       else b := !b ^ "[" ^ quoted n ^ "]"
     in
@@ -511,11 +546,51 @@ module Wire = struct
       (List.rev path);
     !b
 
+  let member o name = if has_own o name then Js.Dict.get o name else None
+
   let report ctx path code message =
     if ctx.listed >= ctx.limit then raise Enough;
     ctx.problems <-
       { Problem.at = path_to_string path; code; message } :: ctx.problems;
     ctx.listed <- ctx.listed + 1
+
+  (* A list or an object entered, past which the reading or writing stops.
+     The count is the context's, not the path's, so it costs nothing a
+     level. *)
+  let nested ctx path (f : unit -> 'a) : 'a =
+    if ctx.depth >= max_depth then (
+      let below = List.length path - shown in
+      let rec drop n l =
+        match l with _ :: rest when n > 0 -> drop (n - 1) rest | l -> l
+      in
+      report ctx (drop below path) Too_deep
+        ("This is nested more than " ^ string_of_int max_depth ^ " deep"
+        ^
+        if below <= 0 then "."
+        else
+          ", " ^ string_of_int below
+          ^ (if below = 1 then " level" else " levels")
+          ^ " below here.");
+      raise Deep)
+    else (
+      ctx.depth <- ctx.depth + 1;
+      let r = f () in
+      ctx.depth <- ctx.depth - 1;
+      r)
+
+  (* Any value, held to the depth as any other: what the browser holds as
+     JSON it never reads, but the server would refuse it. *)
+  let rec within ctx path j =
+    match Js.Json.classify j with
+    | JSONArray items ->
+        nested ctx path (fun () ->
+            Array.iteri (fun i x -> within ctx (Index i :: path) x) items)
+    | JSONObject o ->
+        nested ctx path (fun () ->
+            Array.iter
+              (fun (name, x) -> within ctx (Member name :: path) x)
+              (Js.Dict.entries o))
+    | JSONString _ | JSONNumber _ | JSONTrue | JSONFalse | JSONNull -> ()
 
   let sort_found j =
     match Js.Json.classify j with
@@ -611,8 +686,8 @@ module Wire = struct
           else [])
         multiple_of
 
-  let whole_bounds ~min ~max ~multiple_of f =
-    number_bounds ~min ~max ~above:None ~below:None ~multiple_of:None f
+  let whole_bounds ~min ~max ~above ~below ~multiple_of f =
+    number_bounds ~min ~max ~above ~below ~multiple_of:None f
     @ some
         (fun m ->
           if Float.rem f m <> 0. then
@@ -675,7 +750,10 @@ module Wire = struct
   (* ---------------------------------------------------------------- *)
   (* Readers *)
 
-  let any : Js.Json.t reader = fun _ _ j -> Some j
+  let any : Js.Json.t reader =
+   fun ctx path j ->
+    within ctx path j;
+    Some j
 
   let null : unit reader =
    fun ctx path j ->
@@ -708,7 +786,7 @@ module Wire = struct
 
   (* A whole number as a float, which holds one exactly to 2^53: past it the
      browser cannot tell which whole number it is, as Zod cannot. *)
-  let whole ?min ?max ?multiple_of () : float reader =
+  let whole ?min ?max ?above ?below ?multiple_of () : float reader =
    fun ctx path j ->
     match Js.Json.classify j with
     | JSONNumber f ->
@@ -718,16 +796,19 @@ module Wire = struct
           None)
         else if Float.abs f >= 9007199254740992. then
           past_type ctx path (f < 0.) "a whole number here"
-        else checked ctx path f (whole_bounds ~min ~max ~multiple_of f)
+        else
+          checked ctx path f
+            (whole_bounds ~min ~max ~above ~below ~multiple_of f)
     | _ -> mismatch ctx path "a whole number" j
 
   (* An integer whose bounds lie within 32 bits, which Melange's int holds. *)
-  let int ?min ?max ?multiple_of () : int reader =
+  let int ?min ?max ?above ?below ?multiple_of () : int reader =
    fun ctx path j ->
     match
       whole
         ?min:(Option.map float_of_int min)
         ?max:(Option.map float_of_int max)
+        ?above ?below
         ?multiple_of:(Option.map float_of_int multiple_of)
         () ctx path j
     with
@@ -924,36 +1005,38 @@ module Wire = struct
             None)
     | _ -> mismatch ctx path ("one of " ^ either (quoted ())) j
 
+  (* Every item, where each was read or written. *)
+  let all (items : 'a option array) : 'a array option =
+    Option.map Array.of_list
+      (Array.fold_right
+         (fun item rest ->
+           match (item, rest) with
+           | Some v, Some vs -> Some (v :: vs)
+           | (Some _ | None), _ -> None)
+         items (Some []))
+
   let array ?min_items ?max_items (elt : 'a reader) : 'a array reader =
    fun ctx path j ->
     match Js.Json.classify j with
     | JSONArray items ->
-        let failed = ref false in
-        let out =
-          Array.mapi
-            (fun i x ->
-              match elt ctx (Index i :: path) x with
-              | Some v -> v
-              | None ->
-                  failed := true;
-                  Obj.magic 0)
-            items
-        in
-        let within =
-          checked ctx path ()
-            (count_bounds "item" ~min:min_items ~max:max_items
-               (Array.length items))
-        in
-        if !failed || Option.is_none within then None else Some out
+        nested ctx path (fun () ->
+            let out =
+              Array.mapi (fun i x -> elt ctx (Index i :: path) x) items
+            in
+            let within =
+              checked ctx path ()
+                (count_bounds "item" ~min:min_items ~max:max_items
+                   (Array.length items))
+            in
+            Option.bind within (fun () -> all out))
     | _ -> mismatch ctx path "a list" j
 
   (* A list of exactly [n] items, each read by the printed code at its
      index. *)
-  let tuple n : Js.Json.t array reader =
-   fun ctx path j ->
+  let tuple n ctx path j (read : Js.Json.t array -> 'a option) : 'a option =
     match Js.Json.classify j with
     | JSONArray items ->
-        if Array.length items = n then Some items
+        if Array.length items = n then nested ctx path (fun () -> read items)
         else (
           report ctx path
             (if Array.length items < n then Too_few else Too_many)
@@ -961,57 +1044,52 @@ module Wire = struct
           None)
     | _ -> mismatch ctx path "a list" j
 
-  let members : Js.Json.t Js.Dict.t reader =
-   fun ctx path j ->
+  (* An object's members, read by the printed code inside its depth. *)
+  let members ctx path j (read : Js.Json.t Js.Dict.t -> 'a option) : 'a option =
     match Js.Json.classify j with
-    | JSONObject o -> Some o
+    | JSONObject o -> nested ctx path (fun () -> read o)
     | _ -> mismatch ctx path "an object" j
 
   (* A map's members in the document's order, each name read by the key's
      description as the text it is, with what is wrong with a name said at
-     the name. A key read as one another was is a name given twice. *)
-  let dict ?min_properties ?max_properties (key : 'k reader) (value : 'v reader)
-      : ('k * 'v) array reader =
+     the name. A key written as one another was is a name given twice: two
+     names a kind reads alike, as a UUID in either case. *)
+  let dict ?min_properties ?max_properties (key : 'k reader) (spell : 'k writer)
+      (value : 'v reader) : ('k * 'v) array reader =
    fun ctx path j ->
-    match members ctx path j with
-    | None -> None
-    | Some o ->
-        let failed = ref false in
-        let seen = Js.Dict.empty () in
-        let out =
-          Array.map
-            (fun (name, x) ->
-              let at = Member name :: path in
-              match key ctx (Name name :: path) (Js.Json.string name) with
-              | None ->
-                  failed := true;
-                  Obj.magic 0
-              | Some k ->
-                  let spelling = Js.Json.stringify (Obj.magic k) in
-                  if Option.is_some (Js.Dict.get seen spelling) then (
-                    report ctx at Repeated_member
-                      "This member is given more than once.";
-                    failed := true;
-                    Obj.magic 0)
-                  else (
-                    Js.Dict.set seen spelling true;
-                    match value ctx at x with
-                    | Some v -> (k, v)
-                    | None ->
-                        failed := true;
-                        Obj.magic 0))
-            (Js.Dict.entries o)
-        in
-        let within =
-          checked ctx path ()
-            (count_bounds "member" ~min:min_properties ~max:max_properties
-               (Array.length out))
-        in
-        if !failed || Option.is_none within then None else Some out
+    members ctx path j @@ fun o ->
+    let seen = bare () in
+    let entries = Js.Dict.entries o in
+    let out =
+      Array.map
+        (fun (name, x) ->
+          let at = Member name :: path in
+          match key ctx (Name name :: path) (Js.Json.string name) with
+          | None -> None
+          | Some k ->
+              let spelling =
+                Option.fold ~none:name ~some:Js.Json.stringify
+                  (spell (create ()) path k)
+              in
+              if has_own seen spelling then (
+                report ctx at Repeated_member
+                  "This member is given more than once.";
+                None)
+              else (
+                Js.Dict.set seen spelling true;
+                match value ctx at x with Some v -> Some (k, v) | None -> None))
+        entries
+    in
+    let within =
+      checked ctx path ()
+        (count_bounds "member" ~min:min_properties ~max:max_properties
+           (Array.length entries))
+    in
+    Option.bind within (fun () -> all out)
 
   (* A member the object requires. *)
   let required (read : 'a reader) ctx path o name : 'a option =
-    match Js.Dict.get o name with
+    match member o name with
     | Some x -> read ctx (Member name :: path) x
     | None ->
         report ctx (Member name :: path) Required "This is required.";
@@ -1019,13 +1097,13 @@ module Wire = struct
 
   (* A member that may be left out: [Some None] when it is. *)
   let optional (read : 'a reader) ctx path o name : 'a option option =
-    match Js.Dict.get o name with
+    match member o name with
     | Some x -> Option.map Option.some (read ctx (Member name :: path) x)
     | None -> Some None
 
   (* A member that may be left out or null, as [opt_mem] reads one. *)
   let optional_or_null (read : 'a reader) ctx path o name : 'a option option =
-    match Js.Dict.get o name with
+    match member o name with
     | Some x -> (
         match Js.Json.classify x with
         | JSONNull -> Some None
@@ -1041,17 +1119,46 @@ module Wire = struct
             "This is not a member this object has.")
       (Js.Dict.keys o)
 
-  (* A union's tag, as the JSON text it is, or [absent]'s where it is left
-     out. *)
-  let tag ctx path o name ~absent : string option =
-    match Js.Dict.get o name with
-    | Some x -> Some (Js.Json.stringify x)
+  (* A union's tag, or [absent]'s where it is left out. *)
+  let tag ctx path o name ~absent : Js.Json.t option =
+    match member o name with
+    | Some x -> Some x
     | None -> (
         match absent with
         | Some t -> Some t
         | None ->
             report ctx (Member name :: path) Required "This is required.";
             None)
+
+  (* Whether a tag is a case's: a number by its value, as the server compares
+     one, and a list or an object by the text JavaScript writes for it. *)
+  let same a b =
+    match (Js.Json.classify a, Js.Json.classify b) with
+    | JSONString x, JSONString y -> String.equal x y
+    | JSONNumber x, JSONNumber y -> Float.equal x y
+    | JSONTrue, JSONTrue | JSONFalse, JSONFalse | JSONNull, JSONNull -> true
+    | (JSONArray _ | JSONObject _), (JSONArray _ | JSONObject _) ->
+        String.equal (Js.Json.stringify a) (Js.Json.stringify b)
+    | ( ( JSONString _ | JSONNumber _ | JSONTrue | JSONFalse | JSONNull
+        | JSONArray _ | JSONObject _ ),
+        _ ) ->
+        false
+
+  (* Of a hand-built union's alternatives of one sort, the first that reads
+     the value with no problem, as JSON Schema's anyOf takes any; where none
+     does, the last one's problems. *)
+  let first (reads : 'a reader list) : 'a reader =
+   fun ctx path j ->
+    let rec go = function
+      | [] -> None
+      | [ last ] -> last ctx path j
+      | read :: rest -> (
+          let trial = { (create ()) with depth = ctx.depth } in
+          match read trial path j with
+          | Some v when List.is_empty trial.problems -> Some v
+          | Some _ | None | (exception (Deep | Enough)) -> go rest)
+    in
+    go reads
 
   let unknown_tag ctx path name tags =
     report ctx (Member name :: path) Unknown_word (one_of tags);
@@ -1066,6 +1173,7 @@ module Wire = struct
   (* What a reading ends with: every problem, in the document's order. *)
   let finish ctx result =
     match result () with
+    | exception Deep -> Error (List.rev ctx.problems)
     | exception Enough ->
         Error
           (List.rev
@@ -1113,7 +1221,11 @@ module Wire = struct
   (* ---------------------------------------------------------------- *)
   (* Writers *)
 
-  let w_any : Js.Json.t writer = fun _ _ j -> Some j
+  let w_any : Js.Json.t writer =
+   fun ctx path j ->
+    within ctx path j;
+    Some j
+
   let w_null : unit writer = fun _ _ () -> Some Js.Json.null
   let w_bool : bool writer = fun _ _ b -> Some (Js.Json.boolean b)
 
@@ -1121,13 +1233,27 @@ module Wire = struct
    fun ctx path f ->
     if not (is_finite f) then (
       report ctx path Malformed "This number is not finite.";
+      None
+      (* JavaScript writes a whole number below 10^21 in digits, the
+         fewest that read back as it, padded with zeros: past 2^53 they may
+         be no double exactly, which the server refuses to read. *))
+    else if
+      is_integer f
+      && Js.Math.abs_float f >= 9007199254740992.
+      && Js.Math.abs_float f < 1e21
+      && not (String.equal (js_string f) (bigint_string (bigint f)))
+    then (
+      report ctx path
+        (if f < 0. then Too_small else Too_large)
+        "A number cannot hold this whole number exactly; describe it as an \
+         int64.";
       None)
     else
       Option.map Js.Json.number
         (checked ctx path f
            (number_bounds ~min ~max ~above ~below ~multiple_of f))
 
-  let w_whole ?min ?max ?multiple_of () : float writer =
+  let w_whole ?min ?max ?above ?below ?multiple_of () : float writer =
    fun ctx path f ->
     if not (is_integer f) then (
       report ctx path Unexpected_type
@@ -1137,13 +1263,15 @@ module Wire = struct
       past_type ctx path (f < 0.) "a whole number here"
     else
       Option.map Js.Json.number
-        (checked ctx path f (whole_bounds ~min ~max ~multiple_of f))
+        (checked ctx path f
+           (whole_bounds ~min ~max ~above ~below ~multiple_of f))
 
-  let w_int ?min ?max ?multiple_of () : int writer =
+  let w_int ?min ?max ?above ?below ?multiple_of () : int writer =
    fun ctx path n ->
     w_whole
       ?min:(Option.map float_of_int min)
       ?max:(Option.map float_of_int max)
+      ?above ?below
       ?multiple_of:(Option.map float_of_int multiple_of)
       () ctx path (float_of_int n)
 
@@ -1219,6 +1347,7 @@ module Wire = struct
 
   let w_array ?min_items ?max_items (elt : 'a writer) : 'a array writer =
    fun ctx path items ->
+    nested ctx path @@ fun () ->
     let failed = ref false in
     let out =
       Array.mapi
@@ -1237,17 +1366,16 @@ module Wire = struct
     if !failed || Option.is_none within then None else Some (Js.Json.array out)
 
   (* A tuple's items, each written by the printed code at its index. *)
-  let w_tuple (items : Js.Json.t option array) =
-    if Array.for_all Option.is_some items then
-      Some (Js.Json.array (Array.map (fun j -> Option.get j) items))
-    else None
+  let w_tuple ctx path (write : unit -> Js.Json.t option array) =
+    nested ctx path @@ fun () -> Option.map Js.Json.array (all (write ()))
 
   let w_dict ?min_properties ?max_properties (key : 'k writer)
       (value : 'v writer) : ('k * 'v) array writer =
    fun ctx path items ->
+    nested ctx path @@ fun () ->
     let failed = ref false in
-    let seen = Js.Dict.empty () in
-    let out = Js.Dict.empty () in
+    let seen = bare () in
+    let out = bare () in
     Array.iter
       (fun (k, v) ->
         match key ctx path k with
@@ -1259,7 +1387,7 @@ module Wire = struct
                 failed := true
             | Some name -> (
                 let at = Member name :: path in
-                if Option.is_some (Js.Dict.get seen name) then (
+                if has_own seen name then (
                   report ctx at Repeated_member
                     "This member is given more than once.";
                   failed := true)
@@ -1278,8 +1406,11 @@ module Wire = struct
 
   (* An object's members as the printed code writes them: [None] is a member
      left out, [Some (name, None)] one that could not be written. *)
-  let w_object (members : (string * Js.Json.t option) option array) =
-    let out = Js.Dict.empty () in
+  let w_object ctx path
+      (write : unit -> (string * Js.Json.t option) option array) =
+    nested ctx path @@ fun () ->
+    let members = write () in
+    let out = bare () in
     let failed = ref false in
     Array.iter
       (function
@@ -1353,15 +1484,15 @@ type ('a, 'e) stdlib_result = ('a, 'e) Stdlib.Result.t = Ok of 'a | Error of 'e
 
 (* ---- Reading ---- *)
 
-let rec read_problem : problem Wire.reader = fun ctx path j -> (fun ctx path j -> match Wire.members ctx path j with | None -> None | Some o -> let m_at = Wire.required (Wire.string ()) ctx path o {js|at|js} in let m_code = Wire.required (Wire.string ()) ctx path o {js|code|js} in let m_message = Wire.required (Wire.string ()) ctx path o {js|message|js} in match (m_at, m_code, m_message) with | (Some m_at, Some m_code, Some m_message) -> Some (({ at = m_at; code = m_code; message = m_message; } : problem)) | _ -> None) ctx path j
+let rec read_problem : problem Wire.reader = fun ctx path j -> (fun ctx path j -> Wire.members ctx path j (fun o -> let m_at = Wire.required (Wire.string ()) ctx path o {js|at|js} in let m_code = Wire.required (Wire.string ()) ctx path o {js|code|js} in let m_message = Wire.required (Wire.string ()) ctx path o {js|message|js} in (match m_at with | None -> None | Some m_at -> (match m_code with | None -> None | Some m_code -> (match m_message with | None -> None | Some m_message -> Some (({ at = m_at; code = m_code; message = m_message; } : problem))))))) ctx path j
 
-and read_refusal : refusal Wire.reader = fun ctx path j -> (fun ctx path j -> match Wire.members ctx path j with | None -> None | Some o -> let m_error = Wire.required (Wire.string ()) ctx path o {js|error|js} in let m_message = Wire.required (Wire.string ()) ctx path o {js|message|js} in let m_problems = Wire.optional (Wire.array read_problem) ctx path o {js|problems|js} in match (m_error, m_message, m_problems) with | (Some m_error, Some m_message, Some m_problems) -> Some (({ error = m_error; message = m_message; problems = m_problems; } : refusal)) | _ -> None) ctx path j
+and read_refusal : refusal Wire.reader = fun ctx path j -> (fun ctx path j -> Wire.members ctx path j (fun o -> let m_error = Wire.required (Wire.string ()) ctx path o {js|error|js} in let m_message = Wire.required (Wire.string ()) ctx path o {js|message|js} in let m_problems = Wire.optional (Wire.array read_problem) ctx path o {js|problems|js} in (match m_error with | None -> None | Some m_error -> (match m_message with | None -> None | Some m_message -> (match m_problems with | None -> None | Some m_problems -> Some (({ error = m_error; message = m_message; problems = m_problems; } : refusal))))))) ctx path j
 
-and read_item : item Wire.reader = fun ctx path j -> (fun ctx path j -> match Wire.members ctx path j with | None -> None | Some o -> let m_id = Wire.required (Wire.whole ()) ctx path o {js|id|js} in let m_name = Wire.required (Wire.string ~max_length:(8) ()) ctx path o {js|name|js} in let m_size = Wire.required (Wire.enum [|{js|small|js}; {js|large|js}|] (fun w -> if String.equal w {js|small|js} then Some (Small : item_size) else if String.equal w {js|large|js} then Some (Large : item_size) else None)) ctx path o {js|size|js} in match (m_id, m_name, m_size) with | (Some m_id, Some m_name, Some m_size) -> Some (({ id = m_id; name = m_name; size = m_size; } : item)) | _ -> None) ctx path j
+and read_item : item Wire.reader = fun ctx path j -> (fun ctx path j -> Wire.members ctx path j (fun o -> let m_id = Wire.required (Wire.whole ()) ctx path o {js|id|js} in let m_name = Wire.required (Wire.string ~max_length:(8) ()) ctx path o {js|name|js} in let m_size = Wire.required (Wire.enum [|{js|small|js}; {js|large|js}|] (fun w -> if String.equal w {js|small|js} then Some (Small : item_size) else if String.equal w {js|large|js} then Some (Large : item_size) else None)) ctx path o {js|size|js} in (match m_id with | None -> None | Some m_id -> (match m_name with | None -> None | Some m_name -> (match m_size with | None -> None | Some m_size -> Some (({ id = m_id; name = m_name; size = m_size; } : item))))))) ctx path j
 
-and read_note : note Wire.reader = fun ctx path j -> (fun ctx path j -> match Wire.members ctx path j with | None -> None | Some o -> let m_title = Wire.required (Wire.string ()) ctx path o {js|title|js} in let m_attached = Wire.optional (Wire.string ()) ctx path o {js|attached|js} in let m_length = Wire.required (Wire.whole ()) ctx path o {js|length|js} in match (m_title, m_attached, m_length) with | (Some m_title, Some m_attached, Some m_length) -> Some (({ title = m_title; attached = m_attached; length = m_length; } : note)) | _ -> None) ctx path j
+and read_note : note Wire.reader = fun ctx path j -> (fun ctx path j -> Wire.members ctx path j (fun o -> let m_title = Wire.required (Wire.string ()) ctx path o {js|title|js} in let m_attached = Wire.optional (Wire.string ()) ctx path o {js|attached|js} in let m_length = Wire.required (Wire.whole ()) ctx path o {js|length|js} in (match m_title with | None -> None | Some m_title -> (match m_attached with | None -> None | Some m_attached -> (match m_length with | None -> None | Some m_length -> Some (({ title = m_title; attached = m_attached; length = m_length; } : note))))))) ctx path j
 
-and read_said : said Wire.reader = fun ctx path j -> (fun ctx path j -> match Wire.members ctx path j with | None -> None | Some o -> let m_text = Wire.required (Wire.string ()) ctx path o {js|text|js} in match (m_text) with | (Some m_text) -> Some (({ text = m_text; } : said)) | _ -> None) ctx path j
+and read_said : said Wire.reader = fun ctx path j -> (fun ctx path j -> Wire.members ctx path j (fun o -> let m_text = Wire.required (Wire.string ()) ctx path o {js|text|js} in (match m_text with | None -> None | Some m_text -> Some (({ text = m_text; } : said))))) ctx path j
 
 and read_get_items_id_id : get_items_id_id Wire.reader = fun ctx path j -> (Wire.whole ()) ctx path j
 
@@ -1375,7 +1506,7 @@ and read_delete_items_id_id : delete_items_id_id Wire.reader = fun ctx path j ->
 
 and read_get_hello_x_name : get_hello_x_name Wire.reader = fun ctx path j -> (Wire.string ()) ctx path j
 
-and read_post_notes_body : post_notes_body Wire.reader = fun ctx path j -> (fun ctx path j -> match Wire.members ctx path j with | None -> None | Some o -> let m_title = Wire.required (Wire.string ()) ctx path o {js|title|js} in match (m_title) with | (Some m_title) -> Some (({ title = m_title; } : post_notes_body)) | _ -> None) ctx path j
+and read_post_notes_body : post_notes_body Wire.reader = fun ctx path j -> (fun ctx path j -> Wire.members ctx path j (fun o -> let m_title = Wire.required (Wire.string ()) ctx path o {js|title|js} in (match m_title with | None -> None | Some m_title -> Some (({ title = m_title; } : post_notes_body))))) ctx path j
 
 and read_get_ticks_count : get_ticks_count Wire.reader = fun ctx path j -> (Wire.whole ()) ctx path j
 
@@ -1387,15 +1518,15 @@ and read_get_elsewhere_items_id_id : get_elsewhere_items_id_id Wire.reader = fun
 
 (* ---- Writing ---- *)
 
-let rec write_problem : problem Wire.writer = fun ctx path v -> (fun ctx path (v : problem) -> Wire.w_object [|Some ({js|at|js}, (Wire.w_string ()) ctx (Wire.Member {js|at|js} :: path) v.at); Some ({js|code|js}, (Wire.w_string ()) ctx (Wire.Member {js|code|js} :: path) v.code); Some ({js|message|js}, (Wire.w_string ()) ctx (Wire.Member {js|message|js} :: path) v.message)|]) ctx path v
+let rec write_problem : problem Wire.writer = fun ctx path v -> (fun ctx path (v : problem) -> Wire.w_object ctx path (fun () -> [|Some ({js|at|js}, (Wire.w_string ()) ctx (Wire.Member {js|at|js} :: path) v.at); Some ({js|code|js}, (Wire.w_string ()) ctx (Wire.Member {js|code|js} :: path) v.code); Some ({js|message|js}, (Wire.w_string ()) ctx (Wire.Member {js|message|js} :: path) v.message)|])) ctx path v
 
-and write_refusal : refusal Wire.writer = fun ctx path v -> (fun ctx path (v : refusal) -> Wire.w_object [|Some ({js|error|js}, (Wire.w_string ()) ctx (Wire.Member {js|error|js} :: path) v.error); Some ({js|message|js}, (Wire.w_string ()) ctx (Wire.Member {js|message|js} :: path) v.message); (match v.problems with None -> None | Some x -> Some ({js|problems|js}, (Wire.w_array write_problem) ctx (Wire.Member {js|problems|js} :: path) x))|]) ctx path v
+and write_refusal : refusal Wire.writer = fun ctx path v -> (fun ctx path (v : refusal) -> Wire.w_object ctx path (fun () -> [|Some ({js|error|js}, (Wire.w_string ()) ctx (Wire.Member {js|error|js} :: path) v.error); Some ({js|message|js}, (Wire.w_string ()) ctx (Wire.Member {js|message|js} :: path) v.message); (match v.problems with None -> None | Some x -> Some ({js|problems|js}, (Wire.w_array write_problem) ctx (Wire.Member {js|problems|js} :: path) x))|])) ctx path v
 
-and write_item : item Wire.writer = fun ctx path v -> (fun ctx path (v : item) -> Wire.w_object [|Some ({js|id|js}, (Wire.w_whole ()) ctx (Wire.Member {js|id|js} :: path) v.id); Some ({js|name|js}, (Wire.w_string ~max_length:(8) ()) ctx (Wire.Member {js|name|js} :: path) v.name); Some ({js|size|js}, (Wire.w_enum (fun (v : item_size) -> match v with | Small -> {js|small|js} | Large -> {js|large|js})) ctx (Wire.Member {js|size|js} :: path) v.size)|]) ctx path v
+and write_item : item Wire.writer = fun ctx path v -> (fun ctx path (v : item) -> Wire.w_object ctx path (fun () -> [|Some ({js|id|js}, (Wire.w_whole ()) ctx (Wire.Member {js|id|js} :: path) v.id); Some ({js|name|js}, (Wire.w_string ~max_length:(8) ()) ctx (Wire.Member {js|name|js} :: path) v.name); Some ({js|size|js}, (Wire.w_enum (fun (v : item_size) -> match v with | Small -> {js|small|js} | Large -> {js|large|js})) ctx (Wire.Member {js|size|js} :: path) v.size)|])) ctx path v
 
-and write_note : note Wire.writer = fun ctx path v -> (fun ctx path (v : note) -> Wire.w_object [|Some ({js|title|js}, (Wire.w_string ()) ctx (Wire.Member {js|title|js} :: path) v.title); (match v.attached with None -> None | Some x -> Some ({js|attached|js}, (Wire.w_string ()) ctx (Wire.Member {js|attached|js} :: path) x)); Some ({js|length|js}, (Wire.w_whole ()) ctx (Wire.Member {js|length|js} :: path) v.length)|]) ctx path v
+and write_note : note Wire.writer = fun ctx path v -> (fun ctx path (v : note) -> Wire.w_object ctx path (fun () -> [|Some ({js|title|js}, (Wire.w_string ()) ctx (Wire.Member {js|title|js} :: path) v.title); (match v.attached with None -> None | Some x -> Some ({js|attached|js}, (Wire.w_string ()) ctx (Wire.Member {js|attached|js} :: path) x)); Some ({js|length|js}, (Wire.w_whole ()) ctx (Wire.Member {js|length|js} :: path) v.length)|])) ctx path v
 
-and write_said : said Wire.writer = fun ctx path v -> (fun ctx path (v : said) -> Wire.w_object [|Some ({js|text|js}, (Wire.w_string ()) ctx (Wire.Member {js|text|js} :: path) v.text)|]) ctx path v
+and write_said : said Wire.writer = fun ctx path v -> (fun ctx path (v : said) -> Wire.w_object ctx path (fun () -> [|Some ({js|text|js}, (Wire.w_string ()) ctx (Wire.Member {js|text|js} :: path) v.text)|])) ctx path v
 
 and write_get_items_id_id : get_items_id_id Wire.writer = fun ctx path v -> (Wire.w_whole ()) ctx path v
 
@@ -1409,7 +1540,7 @@ and write_delete_items_id_id : delete_items_id_id Wire.writer = fun ctx path v -
 
 and write_get_hello_x_name : get_hello_x_name Wire.writer = fun ctx path v -> (Wire.w_string ()) ctx path v
 
-and write_post_notes_body : post_notes_body Wire.writer = fun ctx path v -> (fun ctx path (v : post_notes_body) -> Wire.w_object [|Some ({js|title|js}, (Wire.w_string ()) ctx (Wire.Member {js|title|js} :: path) v.title)|]) ctx path v
+and write_post_notes_body : post_notes_body Wire.writer = fun ctx path v -> (fun ctx path (v : post_notes_body) -> Wire.w_object ctx path (fun () -> [|Some ({js|title|js}, (Wire.w_string ()) ctx (Wire.Member {js|title|js} :: path) v.title)|])) ctx path v
 
 and write_get_ticks_count : get_ticks_count Wire.writer = fun ctx path v -> (Wire.w_whole ()) ctx path v
 

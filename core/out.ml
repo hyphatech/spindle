@@ -7,11 +7,12 @@ type t =
   | Obj of (string * t) list
   | Raw of string
 
-(* A number is spelled as wiretype spells it. *)
+(* A number, a date and a time are spelled as wiretype writes them. *)
 let rec of_value : Wiretype.Value.t -> t = function
   | Wiretype.Value.Null -> Null
   | Wiretype.Value.Bool b -> Bool b
-  | Wiretype.Value.Number n -> Raw (Wiretype.Value.to_string (Number n))
+  | (Wiretype.Value.Int _ | Number _ | Date_time _ | Date _ | Time _) as v ->
+      Raw (Wiretype.Value.to_string v)
   | Wiretype.Value.String s -> String s
   | Wiretype.Value.Array items -> List (List.map of_value items)
   | Wiretype.Value.Object members ->

@@ -218,7 +218,7 @@ let routes =
   [
     Spindle.put ~summary:"Claim a name"
       Spindle.Path.(s "names" / name)
-      (Spindle.Returns.json_response Name_claim.claim_json
+      (Spindle.Returns.json_response Name_claim.claim_shape
          ~statuses:
            [
              (`Created, "The name was free, and is now claimed.");
@@ -304,10 +304,10 @@ inside the handler, around the database work alone:
 let add_item =
   Spindle.post
     Spindle.Path.(s "orders" / order_id / s "items")
-    (Spindle.Returns.json ~status:`Created item_json)
+    (Spindle.Returns.json ~status:`Created item_shape)
     (let+ pool = db
      and+ id = Spindle.param order_id
-     and+ item = Spindle.json item_json in
+     and+ item = Spindle.json item_shape in
      match
        Spindle_sqlite.Pool.transaction ~behaviour:Immediate pool (fun db ->
            let* () = Sq.run db reserve (id, item.sku) in

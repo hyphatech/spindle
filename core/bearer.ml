@@ -83,7 +83,7 @@ let read_json =
     map (fun iss aud sub client_id iat exp nbf jti scope ->
         { iss; aud; sub; client_id; iat; exp; nbf; jti; scope })
     |> mem "iss" Wiretype.string
-    |> mem "aud" Wiretype.Value.json
+    |> mem "aud" Wiretype.Value.shape
     |> mem "sub" Wiretype.string
     |> mem "client_id" Wiretype.string
     |> mem "iat" Wiretype.number |> mem "exp" Wiretype.number
@@ -120,7 +120,7 @@ let check ~issuer ~resource ~now ~(keys : keys) token =
   let* r =
     Result.map_error
       (fun _ -> "the claims are no JSON object of those RFC 9068 requires")
-      (Wiretype.decode read_json payload)
+      (Wiretype.Json.decode read_json payload)
   in
   let* () =
     if String.equal r.iss issuer then Ok () else Error "iss is another issuer"
@@ -145,7 +145,7 @@ let check ~issuer ~resource ~now ~(keys : keys) token =
   let* payload =
     Result.map_error
       (fun _ -> "the claims are no JSON")
-      (Wiretype.decode Wiretype.Value.json payload)
+      (Wiretype.Json.decode Wiretype.Value.shape payload)
   in
   Ok
     {

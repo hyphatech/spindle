@@ -32,23 +32,23 @@ let routes =
   [
     Spindle.get
       Spindle.Path.(s "todos")
-      (Spindle.Returns.json (Wiretype.list todo_json))
+      (Spindle.Returns.json (Wiretype.list todo_shape))
       (let+ () = Spindle.Dep.return () in
        list_todos ());
     Spindle.get
       Spindle.Path.(s "todos" / id)
-      (Spindle.Returns.json todo_json)
+      (Spindle.Returns.json todo_shape)
       (let+ id = Spindle.param id in
        get_todo id);
     Spindle.post
       Spindle.Path.(s "todos")
-      (Spindle.Returns.json ~status:`Created todo_json)
-      (let+ draft = Spindle.json draft_json in
+      (Spindle.Returns.json ~status:`Created todo_shape)
+      (let+ draft = Spindle.json draft_shape in
        add_todo draft);
     Spindle.put
       Spindle.Path.(s "todos" / id)
-      (Spindle.Returns.json todo_json)
-      (let+ id = Spindle.param id and+ draft = Spindle.json draft_json in
+      (Spindle.Returns.json todo_shape)
+      (let+ id = Spindle.param id and+ draft = Spindle.json draft_shape in
        replace_todo id draft);
     Spindle.delete
       Spindle.Path.(s "todos" / id)

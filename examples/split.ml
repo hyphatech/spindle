@@ -22,8 +22,8 @@ let routes =
   [
     Spindle.post
       Spindle.Path.(s "split")
-      (Spindle.Returns.json share_json)
-      (let+ b = Spindle.json bill_json in
+      (Spindle.Returns.json share_shape)
+      (let+ b = Spindle.json bill_shape in
        split b);
   ]
 

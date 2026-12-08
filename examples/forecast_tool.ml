@@ -15,8 +15,8 @@ let no_such_city =
 
 let get_forecast =
   Spindle_mcp.tool "get_forecast" ~title:"Forecast"
-    ~doc:"Today's temperature in a city, in degrees Celsius." query_json
-    forecast_json
+    ~doc:"Today's temperature in a city, in degrees Celsius." query_shape
+    forecast_shape
     (let+ weather = weather in
      fun (q : query) ->
        match weather q.city with

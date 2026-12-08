@@ -9,7 +9,7 @@
         ~store:(Spindle_sqlite.Session.store db)
         ~idle:Mtime.Span.(14 * day)
         ~absolute:Mtime.Span.(90 * day)
-        visit_json
+        visit_shape
     ]}
 
     The table is {!default_table} unless given another, made by the migration

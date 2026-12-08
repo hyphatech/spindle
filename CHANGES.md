@@ -1,5 +1,15 @@
 # Changes
 
+## 0.16.0 (2026-12-07)
+
+- Breaking: wiretype 0.8 is required. `[@@deriving wiretype]` names a
+  type's description `<type>_shape`, and a type `t`'s `shape`, where it was
+  `<type>_json` and `json`, so `[@with M.json]` is `[@with M.shape]` and
+  `Wiretype.Value.json` is `Wiretype.Value.shape`. JSON text is read and
+  written by `Wiretype.Json.decode` and `Wiretype.Json.encode`. The Melange
+  client `Spindle.Melange` prints changes with wiretype's printer, so a
+  copy kept beside the code is printed again.
+
 ## 0.15.2 (2026-12-03)
 
 - `Spindle_client` keeps the backtrace of an exception it closes a

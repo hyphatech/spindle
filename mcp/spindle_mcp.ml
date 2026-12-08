@@ -118,7 +118,9 @@ let tool ?title ?doc ?scope ?(asks = []) name arguments result f =
         match f a with
         | Error (refusal : Spindle.Refusal.t) -> Failed refusal.message
         | Ok r -> (
-            match (Wiretype.to_value result r, Wiretype.encode result r) with
+            match
+              (Wiretype.to_value result r, Wiretype.Json.encode result r)
+            with
             | Ok structured, Ok text -> Answered { structured; text }
             | Error e, _ | _, Error e ->
                 Broken (Wiretype.Unwritable.to_string e)))
@@ -1266,7 +1268,7 @@ module Test = struct
           | _ -> [])
     in
     let text =
-      match Wiretype.encode Value.json body with
+      match Wiretype.Json.encode Value.shape body with
       | Ok s -> s
       | Error e -> invalid_arg (Wiretype.Unwritable.to_string e)
     in

@@ -3160,7 +3160,7 @@ let test_every_line_reaches_stderr_whole () =
   let next = Array.make writers 0 in
   List.iter
     (fun line ->
-      match Wiretype.decode message line with
+      match Wiretype.Json.decode message line with
       | Error _ -> Alcotest.failf "not a whole line: %S" line
       | Ok message -> (
           match String.split_on_char ' ' message with
@@ -3205,7 +3205,7 @@ let test_a_line_is_written_while_the_program_runs () =
   (match wait () with
   | _, Unix.WEXITED 0 -> ()
   | _ -> Alcotest.fail "the child did not exit cleanly");
-  match Option.map (Wiretype.decode message) first with
+  match Option.map (Wiretype.Json.decode message) first with
   | Some (Ok m) -> Alcotest.(check string) "its line" "written while waiting" m
   | Some (Error _) | None -> Alcotest.fail "no line while the child waited"
 
@@ -3219,7 +3219,7 @@ let test_a_printer_that_logs_writes_its_own_line () =
   let messages =
     List.map
       (fun line ->
-        match Wiretype.decode message line with
+        match Wiretype.Json.decode message line with
         | Ok m -> m
         | Error _ -> Alcotest.failf "not a whole line: %S" line)
       (captured (fun () ->
@@ -3247,7 +3247,7 @@ let test_a_line_is_one_json_object () =
                    ])))
   with
   | [ line ] -> (
-      match Wiretype.decode Wiretype.Value.json line with
+      match Wiretype.Json.decode Wiretype.Value.shape line with
       | Error m ->
           Alcotest.failf "not JSON: %s (%s)"
             (Wiretype.Problem.list_to_string m)
@@ -5156,7 +5156,7 @@ let who =
      Ok (Spindle.Response.json Wiretype.(list string) [ client; id ]))
 
 let who_of (r : string Spindle_client.response) =
-  match Wiretype.decode Wiretype.(list string) r.body with
+  match Wiretype.Json.decode Wiretype.(list string) r.body with
   | Ok [ client; id ] -> (client, id)
   | _ -> Alcotest.failf "not who: %s" r.body
 
@@ -5187,7 +5187,7 @@ let test_every_serving_domain_raises_its_minor_heap () =
     if left = 0 then Alcotest.fail "one domain answered every request"
     else
       let r = call_on ~net ~clock ~port `GET "/minor-heap" in
-      match Wiretype.decode Wiretype.(list int) r.body with
+      match Wiretype.Json.decode Wiretype.(list int) r.body with
       | Ok [ domain; words ] ->
           if words < 1_048_576 then
             Alcotest.failf "domain %d's minor heap is %d words" domain words;
@@ -7383,7 +7383,7 @@ let test_a_printed_path_parses_back =
         ( Spindle.Path.url place
             Spindle.Path.[ arg colour c; arg name text; arg count n ],
           Result.map_error Wiretype.Unwritable.to_string
-            (Wiretype.encode
+            (Wiretype.Json.encode
                Wiretype.(list string)
                [ text; string_of_int n; (if red then "r" else "g") ]) )
       with

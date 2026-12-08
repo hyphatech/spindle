@@ -7,7 +7,7 @@
     Its documents, a page for each part: [$(opam var spindle:doc)/llms.txt].
 
     {[
-    Spindle.get Path.(s "users" / user_id) (Returns.json user_json)
+    Spindle.get Path.(s "users" / user_id) (Returns.json user_shape)
       (let+ id = Spindle.param user_id in find_user id)
 
     Spindle.get Path.root Returns.text
@@ -48,7 +48,7 @@ val json_response :
     endpoint returns [Ok (`Created, v)], so every branch says which.
 
     {[
-    Spindle.Returns.json_response user_json
+    Spindle.Returns.json_response user_shape
       ~statuses:
         [ (`Created, "The user was made."); (`OK, "The user was replaced.") ]
     ]}

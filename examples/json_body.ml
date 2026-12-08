@@ -38,8 +38,8 @@ let routes =
   [
     Spindle.post ~refuses:[ sold_out ]
       Spindle.Path.(s "orders")
-      (Spindle.Returns.json ~status:`Created placed_json)
-      (let+ order = Spindle.json order_json in
+      (Spindle.Returns.json ~status:`Created placed_shape)
+      (let+ order = Spindle.json order_shape in
        place order);
   ]
 

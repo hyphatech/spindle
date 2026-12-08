@@ -11,7 +11,7 @@
     {[
       open Spindle.Syntax
 
-      let+ query = Spindle.json query_json
+      let+ query = Spindle.json query_shape
       and+ now = Spindle.now in
       answer query ~now
     ]}

@@ -8,7 +8,8 @@
     type said = { text : string } [@@deriving wiretype]
 
     let chat =
-      Websocket.(protocol ~client:(json said_json) ~server:(json said_json) ())
+      Websocket.(
+        protocol ~client:(json said_shape) ~server:(json said_shape) ())
 
     let echo =
       Spindle.get path (Returns.websocket chat)

@@ -19,8 +19,8 @@
       [
         Spindle.post
           Spindle.Path.(s "v1" / s "analyze")
-          (Spindle.Returns.json answer_json)
-          (let+ engine = engine and+ query = Spindle.json query_json in
+          (Spindle.Returns.json answer_shape)
+          (let+ engine = engine and+ query = Spindle.json query_shape in
            analyze engine query);
       ]
 
@@ -308,7 +308,7 @@ val body_stream : ?content_types:string list -> unit -> Body.t Dep.t
     Spindle.post
       ~limits:(Spindle.Route.Limits.make ~max_body:(64 * 1024 * 1024) ())
       Path.(s "upload")
-      (Returns.json receipt_json)
+      (Returns.json receipt_shape)
       (let+ body = Spindle.body_stream () in
        save body)
     ]}
@@ -341,7 +341,7 @@ val multipart : ?max_head:int -> unit -> Multipart.t Dep.t
     Spindle.post
       ~limits:(Spindle.Route.Limits.make ~max_body:(4 * 1024 * 1024 * 1024) ())
       Path.(s "videos")
-      (Returns.json receipt_json)
+      (Returns.json receipt_shape)
       (let+ parts = Spindle.multipart () in
        save_each parts)
     ]}

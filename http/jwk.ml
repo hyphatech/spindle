@@ -119,7 +119,7 @@ let of_members (m : members) =
   Ok { key; kid = m.kid; alg = m.alg }
 
 let of_string s =
-  match Wiretype.decode members_json s with
+  match Wiretype.Json.decode members_json s with
   | Error _ -> Error "no JSON object naming a kty"
   | Ok m -> of_members m
 
@@ -141,10 +141,10 @@ let verify t ~signature input =
    left out rather than failing the set. *)
 let set_json =
   Wiretype.Object.(
-    map Fun.id |> mem "keys" (Wiretype.list Wiretype.Value.json) |> finish)
+    map Fun.id |> mem "keys" (Wiretype.list Wiretype.Value.shape) |> finish)
 
 let set_of_string s =
-  match Wiretype.decode set_json s with
+  match Wiretype.Json.decode set_json s with
   | Error _ -> Error "no JSON object with a keys array"
   | Ok keys ->
       Ok

@@ -52,7 +52,7 @@ let of_string s =
       let* header_text = part "the header" h in
       let* payload = part "the payload" p in
       let* signature = part "the signature" sg in
-      match Wiretype.decode header_json header_text with
+      match Wiretype.Json.decode header_json header_text with
       | Error _ -> Error (Malformed "the header is no JSON object naming alg")
       (* RFC 7515 §4.1.11: crit, where present, is never empty. *)
       | Ok { crit = Some []; _ } -> Error (Malformed "crit is empty")
