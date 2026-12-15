@@ -905,8 +905,6 @@ let scripted ?timeout delivery answer f =
     { Script.written = Buffer.create 256; answer; delivery; left = None }
   in
   let net = Eio_mock.Net.make "net" in
-  Eio_mock.Net.on_getaddrinfo net
-    [ `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ] ];
   Eio_mock.Net.on_connect net
     [
       `Return
@@ -914,7 +912,7 @@ let scripted ?timeout delivery answer f =
           : [ `Generic ] Eio.Net.stream_socket_ty Eio.Resource.t);
     ];
   let client =
-    Spindle_client.create ~sw ~net
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup
       ~mono_clock:(Eio.Stdenv.mono_clock env)
       ?timeout ()
   in

@@ -239,12 +239,14 @@ let exchange ?on_event t ~headers ~body =
       Some (a.status, a.headers))
     (fun headers ->
       match on_event with
-      | None -> Spindle_client.call t.client ~headers ~body `POST t.url
+      | None ->
+          Spindle_client.call t.client ~redirects:0 ~headers ~body `POST t.url
       (* Each event handed on as it arrives, and the whole kept for the
          answer's reading, as {!Spindle_client.call} would give it. *)
       | Some on_event ->
           Result.join
-            (Spindle_client.stream t.client ~headers ~body `POST t.url
+            (Spindle_client.stream t.client ~redirects:0 ~headers ~body `POST
+               t.url
                (fun (answer : Spindle_client.Body.t Spindle_client.response) ->
                  let whole = Buffer.create 256
                  and reader = Event_stream.reader () in
@@ -295,7 +297,7 @@ let message ?progress_token t ~meth ?name ?(mirrored = []) params =
   in
   let* text =
     Result.map_error
-      (fun e -> `Unsent (Wiretype.Unwritable.to_string e))
+      (fun e -> `Unsent (`Request, Wiretype.Unwritable.to_string e))
       (Wiretype.Json.encode Value.shape body)
   in
   let headers =
@@ -613,7 +615,7 @@ let call_value ?progress t name arguments =
 let call ?progress t name arguments value result =
   let* args =
     Result.map_error
-      (fun e -> `Unsent (Wiretype.Unwritable.to_string e))
+      (fun e -> `Unsent (`Request, Wiretype.Unwritable.to_string e))
       (Wiretype.to_value arguments value)
   in
   let* a = call_value ?progress t name args in
@@ -754,7 +756,9 @@ let listen ?(read_timeout = listen_read_timeout) t uris f =
         | Ok events -> each answer reader acknowledged events)
     | Ok `End ->
         if acknowledged then Ended (Dropped "the stream ended with no result")
-        else Failed (`Lost "the stream ended before it was acknowledged")
+        else
+          Failed
+            (`Lost (`Closed, "the stream ended before it was acknowledged"))
     | Error e ->
         if acknowledged then Ended (Dropped (Spindle_client.error_to_string e))
         else Failed (e :> error)
@@ -809,8 +813,8 @@ let listen ?(read_timeout = listen_read_timeout) t uris f =
             Some (a.status, a.headers)
         | Ended _ | Failed _ -> None)
       (fun headers ->
-        Spindle_client.stream t.client ~read_timeout ~headers ~body:text `POST
-          t.url (fun answer ->
+        Spindle_client.stream t.client ~redirects:0 ~read_timeout ~headers
+          ~body:text `POST t.url (fun answer ->
             if is_stream answer then read answer (Event_stream.reader ()) false
             else
               (* The answer whole, as a refusal is read. *)

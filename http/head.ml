@@ -8,6 +8,7 @@ let error_to_string = function
 
 (* Raised inside this module only; [read] answers it as a value. *)
 exception Refuse of Status.t * string
+exception Cut_within_a_line
 
 let refuse_bad_request detail = raise (Refuse (`Bad_request, detail))
 let is_visible c = Char.code c > 0x20 && Char.code c < 0x7f
@@ -20,9 +21,13 @@ let is_hex = function
 
 (* [Buf_read.line] ends a line at CRLF or a bare LF, which RFC 9112 §2.2 lets
    a recipient accept; a CR left inside the line is a bare CR, which it does
-   not. *)
+   not. It takes what the peer left unended for a line too, which is none: its
+   length is then all that was read. *)
 let read_line ~max ~used ic =
+  let before = Eio.Buf_read.consumed_bytes ic in
   let l = Eio.Buf_read.line ic in
+  if Eio.Buf_read.consumed_bytes ic - before = String.length l then
+    raise Cut_within_a_line;
   used := !used + String.length l + 2;
   if !used > max then
     raise (Refuse (`Request_header_fields_too_large, "a head past the limit"))
@@ -93,6 +98,7 @@ let read_head ~max ~start_too_long ~skip_blank_lines ~unfold ic parse_start =
   with
   | head -> Head head
   | exception (End_of_file | Eio.Io _) -> if !started then Cut else No_head
+  | exception Cut_within_a_line -> Cut
   | exception Refuse (status, detail) -> Bad (status, detail)
   | exception Eio.Buf_read.Buffer_limit_exceeded ->
       Bad (`Request_header_fields_too_large, "a line past the limit")
@@ -365,10 +371,11 @@ module Request = struct
 end
 
 module Response = struct
-  type error = Closed | Malformed of string
+  type error = Closed | Cut | Malformed of string
 
   let error_to_string = function
     | Closed -> "the connection ended before a head"
+    | Cut -> "a head cut short"
     | Malformed m -> "a head that could not be read: " ^ m
 
   type t = {
@@ -380,11 +387,16 @@ module Response = struct
 
   (* HTTP-version SP 3DIGIT SP [reason] (RFC 9112 §4). A missing space after
      the code is read rather than refused: a client ignores the reason. *)
-  let parse_status_line l =
+  let parse_status_line ~icy l =
     match String.index_opt l ' ' with
     | None -> refuse_bad_request "a status line with no code"
     | Some i ->
-        let version = version_of_string (String.sub l 0 i) in
+        let version =
+          match String.sub l 0 i with
+          (* SHOUTcast's, from before it spoke HTTP. *)
+          | "ICY" when icy -> Http_1_0
+          | v -> version_of_string v
+        in
         let rest = String.sub l (i + 1) (String.length l - i - 1) in
         let code, reason =
           if String.length rest = 3 then (rest, "")
@@ -406,14 +418,14 @@ module Response = struct
             refuse_bad_request "a control character in the reason"
           else (version, Status.of_int n, reason)
 
-  let read ~max ic =
+  let read ?(icy = false) ~max ic =
     match
       read_head ~max
         ~start_too_long:(`Bad_request, "a status line past the limit")
-        ~skip_blank_lines:false ~unfold:true ic parse_status_line
+        ~skip_blank_lines:false ~unfold:true ic (parse_status_line ~icy)
     with
     | No_head -> Error Closed
-    | Cut -> Error (Malformed "a head cut short")
+    | Cut -> Error Cut
     | Bad (_, detail) -> Error (Malformed detail)
     | Head ((version, status, reason), headers) ->
         Ok { version; status; reason; headers }

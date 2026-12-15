@@ -135,7 +135,7 @@ let read_with ~body ~max ~max_body delivery bytes =
           let r = Framing.reader framing ic ~max_trailer:max in
           match body r ~max:max_body ~reserve:(fun _ -> true) with
           | Ok body -> Read (head, body)
-          | Error (`Unreadable _) -> Broken head
+          | Error (`Cut _ | `Unreadable _) -> Broken head
           | Error `Too_large -> Too_large head
           | Error `Over_budget -> Alcotest.fail "nothing is reserved here"))
 
@@ -173,6 +173,7 @@ let read ?(max = max_head) ?(max_body = max_body) delivery bytes =
 
 type response_reading =
   | Response_closed
+  | Response_cut
   | Response_malformed
   | Response_unframed of Head.Response.t
   | Response_broken of Head.Response.t
@@ -187,6 +188,7 @@ let read_response ?(max = max_head) ?(max_body = max_body) ~meth delivery bytes
   in
   match Head.Response.read ~max ic with
   | Error Head.Response.Closed -> Response_closed
+  | Error Head.Response.Cut -> Response_cut
   | Error (Head.Response.Malformed _) -> Response_malformed
   | Ok head -> (
       match Framing.of_response ~request_meth:meth head with
@@ -195,7 +197,7 @@ let read_response ?(max = max_head) ?(max_body = max_body) ~meth delivery bytes
           let r = Framing.reader framing ic ~max_trailer:max in
           match Framing.read r ~max:max_body ~reserve:(fun _ -> true) with
           | Ok body -> Response_read (head, body)
-          | Error (`Unreadable _) -> Response_broken head
+          | Error (`Cut _ | `Unreadable _) -> Response_broken head
           | Error `Too_large -> Response_too_large head
           | Error `Over_budget -> Alcotest.fail "nothing is reserved here"))
 
@@ -208,6 +210,7 @@ let show_response_head (h : Head.Response.t) =
 
 let show_response = function
   | Response_closed -> "closed before a head"
+  | Response_cut -> "a head cut short"
   | Response_malformed -> "malformed"
   | Response_unframed h -> show_response_head h ^ ", framing refused"
   | Response_broken h -> show_response_head h ^ ", body broken"
@@ -1338,6 +1341,7 @@ type response_owes =
     }
   | Malformed  (** the head is not one *)
   | Closed_first  (** the server went before a byte of a head *)
+  | Head_cut  (** the server went within one *)
   | Unframed  (** the head reads; its framing is refused *)
   | Cut_short  (** the head reads; its body cannot be *)
 
@@ -1429,8 +1433,11 @@ let responses =
     rrow "9110 §5.4" "a head past the limit is malformed"
       (status_line 200 [ "X-Big: " ^ String.make 2000 'x' ] "")
       Malformed;
-    rrow "9112 §8" "a head cut short is malformed"
-      "HTTP/1.1 200 OK\r\nX-A: 1\r\n" Malformed;
+    rrow "9112 §8" "a head cut short is no head" "HTTP/1.1 200 OK\r\nX-A: 1\r\n"
+      Head_cut;
+    rrow "9112 §8" "one cut within a field is no malformed one"
+      "HTTP/1.1 200 OK\r\nX-" Head_cut;
+    rrow "9112 §8" "nor one cut within its status line" "HTTP/1.1 2" Head_cut;
     rrow "9112 §9.5"
       "the connection ending before a head is not a malformed one" ""
       Closed_first;
@@ -1599,10 +1606,13 @@ let check_response (row : response_row) delivery =
       then fail ()
   | Malformed, Response_malformed
   | Closed_first, Response_closed
+  | Head_cut, Response_cut
   | Unframed, Response_unframed _
   | Cut_short, Response_broken _ ->
       ()
-  | (Response_is _ | Malformed | Closed_first | Unframed | Cut_short), _ ->
+  | ( ( Response_is _ | Malformed | Closed_first | Head_cut | Unframed
+      | Cut_short ),
+      _ ) ->
       fail ()
 
 let response_case (row : response_row) =
@@ -2333,36 +2343,10 @@ let plain_server () =
   in
   (path, connection, stop)
 
-(* A network that resolves every name to one Unix-domain socket's path, and
-   connects there through the machine's own. *)
-module Only_path = struct
-  type t = { net : [ `Generic ] Eio.Net.ty Eio.Resource.t; path : string }
-  type tag = [ `Generic ]
-
-  let listen _ ~reuse_addr:_ ~reuse_port:_ ~backlog:_ ~sw:_ _ =
-    Alcotest.fail "a client listens on nothing"
-
-  let connect t ~bind_to:_ ~options:_ ~sw addr =
-    (Eio.Net.connect ~sw t.net addr
-      :> [ `Generic ] Eio.Net.stream_socket_ty Eio.Resource.t)
-
-  let datagram_socket _ ~reuse_addr:_ ~reuse_port:_ ~sw:_ _ =
-    Alcotest.fail "a client sends no datagrams"
-
-  let getaddrinfo t ~service:_ _ = [ `Unix t.path ]
-  let getnameinfo _ _ = Alcotest.fail "a client names no address"
-end
-
-(* A client of [plain_server] at [path]. *)
+(* A client of [plain_server] at [path], which every name is looked up to. *)
 let plain_client ~sw env path =
-  let only_path : Only_path.t =
-    {
-      net = (Eio.Stdenv.net env :> [ `Generic ] Eio.Net.ty Eio.Resource.t);
-      path;
-    }
-  in
-  Spindle_client.create ~sw
-    ~net:(Eio.Resource.T (only_path, Eio.Net.Pi.network (module Only_path)))
+  Spindle_client.create ~sw ~net:(Eio.Stdenv.net env)
+    ~lookup:(fun _ ~port:_ -> Ok [ `Unix path ])
     ~mono_clock:(Eio.Stdenv.mono_clock env)
     ()
 
@@ -3047,7 +3031,7 @@ let body_within_limits ic framing ~max ~max_body =
       match framing with
       | Framing.Fixed _ -> Eio.Buf_read.consumed_bytes ic = before
       | Framing.No_body | Framing.Chunked | Framing.Until_close -> true)
-  | Error (`Unreadable _ | `Over_budget) -> true
+  | Error (`Cut _ | `Unreadable _ | `Over_budget) -> true
 
 let head_within ic ~max =
   Eio.Buf_read.consumed_bytes ic <= max
@@ -3832,6 +3816,7 @@ let test_a_connection_failing_under_a_head_is_a_value () =
   and response pieces =
     match Head.Response.read ~max:max_head (reader pieces) with
     | Error Head.Response.Closed -> "closed"
+    | Error Head.Response.Cut -> "cut short"
     | Error (Head.Response.Malformed _) -> "malformed"
     | Ok _ -> "read"
   in
@@ -3841,7 +3826,7 @@ let test_a_connection_failing_under_a_head_is_a_value () =
     (request [ "GET / HTTP/1.1\r\n" ]);
   Alcotest.(check string) "a response, before a byte" "closed" (response []);
   Alcotest.(check string)
-    "a response, after its status line" "malformed"
+    "a response, after its status line" "cut short"
     (response [ "HTTP/1.1 200 OK\r\n" ])
 
 (* What a printer writes, its parser reads back as itself: a value that is

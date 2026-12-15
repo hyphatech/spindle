@@ -3557,7 +3557,7 @@ let test_a_calls_failure_joins_the_callers () =
     "a URL with no host is unsent" true
     (match fetched () with
     | Error (`Unsent _) -> true
-    | Error (`Lost _ | `Not_ok) | Ok _ -> false)
+    | Error (`Lost _ | `Redirect _ | `Not_ok) | Ok _ -> false)
 
 (* A call made for a request sends its trace, unless the caller named one. *)
 let test_a_call_carries_the_trace () =
@@ -4032,8 +4032,6 @@ let test_a_whole_batch_is_sent_without_waiting_for_the_tick () =
   let listening, connect = In_memory.listen () in
   let net = Eio_mock.Net.make "net" in
   Eio_mock.Net.on_listen net [ `Return listening ];
-  Eio_mock.Net.on_getaddrinfo net
-    (List.init 8 (fun _ -> `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ]));
   Eio_mock.Net.on_connect net
     (List.init 8 (fun _ -> `Run (fun () -> connect ~sw)));
   let quiet =
@@ -4054,7 +4052,9 @@ let test_a_whole_batch_is_sent_without_waiting_for_the_tick () =
           Eio.Promise.await release);
         Stub_server.reply `OK "{}")
   in
-  let client = Spindle_client.create ~sw ~net ~mono_clock () in
+  let client =
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup ~mono_clock ()
+  in
   Spindle_client.Otlp.run ~clock:(Eio.Stdenv.clock env)
     ~endpoint:(Printf.sprintf "http://127.0.0.1:%d" port) ~service:"shop" client
     (fun trace ->
@@ -4425,8 +4425,8 @@ let test_the_client_answers_times_out_and_reports domains () =
          && not (contains ~sub:{|"request_id":"r-4"|} l))
        !lines);
   (match Spindle_client.call impatient `GET (url "/slow") with
-  | Error (`Lost m) when contains ~sub:"no answer within" m -> ()
-  | Ok _ | Error (`Unsent _ | `Lost _) ->
+  | Error (`Lost (`Timeout, m)) when contains ~sub:"no answer within" m -> ()
+  | Ok _ | Error (`Unsent _ | `Lost _ | `Redirect _) ->
       Alcotest.fail "a call past its deadline should have been given up");
   (match Spindle_client.call client `GET (url "/events") with
   | Ok r ->
@@ -4443,7 +4443,7 @@ let test_the_client_answers_times_out_and_reports domains () =
   | Error e -> Alcotest.fail (Spindle_client.error_to_string e));
   match Spindle_client.call client `GET "http://127.0.0.1:1/nobody" with
   | Error (`Unsent _) -> ()
-  | Ok _ | Error (`Lost _) ->
+  | Ok _ | Error (`Lost _ | `Redirect _) ->
       Alcotest.fail "nobody listening was never sent anything"
 
 (* A handshake that fails -- here against a server that speaks no TLS and
@@ -4499,7 +4499,7 @@ let test_a_refused_address_leaves_no_socket () =
   for _ = 1 to 20 do
     match Spindle_client.call client `GET "http://127.0.0.1:1/nobody" with
     | Error (`Unsent _) -> ()
-    | Ok _ | Error (`Lost _) ->
+    | Ok _ | Error (`Lost _ | `Redirect _) ->
         Alcotest.fail "nobody listening was never sent anything"
   done;
   check_int "no descriptor left behind" before (open_descriptors ())
@@ -4541,11 +4541,6 @@ let test_a_client_calls_through_the_network_it_is_given () =
   serve ~secure:false plain;
   serve ~secure:true secure;
   let net = Eio_mock.Net.make "net" in
-  Eio_mock.Net.on_getaddrinfo net
-    [
-      `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 8080) ];
-      `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 443) ];
-    ];
   Eio_mock.Net.on_connect net
     [ `Run (fun () -> snd plain ~sw); `Run (fun () -> snd secure ~sw) ];
   let traced = ref [] in
@@ -4556,10 +4551,9 @@ let test_a_client_calls_through_the_network_it_is_given () =
           Format.kasprintf (fun line -> traced := !traced @ [ line ]) fmt);
     }
   in
-  (* Made inside the binding, so its resolver's fiber traces too. *)
   Eio.Fiber.with_binding (Eio.Stdenv.debug env)#traceln trace @@ fun () ->
   let client =
-    Spindle_client.create ~sw ~net
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup
       ~mono_clock:(Eio.Stdenv.mono_clock env)
       ~authenticator ()
   in
@@ -4572,12 +4566,9 @@ let test_a_client_calls_through_the_network_it_is_given () =
     (body "http://example.com:8080/");
   check_string "and TLS over it" "secure" (body "https://localhost/");
   Alcotest.(check (list string))
-    "each to the host and port its URL names"
+    "each to the port its URL names"
     [
-      "net: getaddrinfo ~service:8080 example.com";
-      "net: connect to tcp:127.0.0.1:8080";
-      "net: getaddrinfo ~service:443 localhost";
-      "net: connect to tcp:127.0.0.1:443";
+      "net: connect to tcp:127.0.0.1:8080"; "net: connect to tcp:127.0.0.1:443";
     ]
     !traced
 
@@ -4614,11 +4605,11 @@ let test_a_connection_that_cannot_be_watched_is_not_kept () =
         incr connections;
         connect ~sw)
   in
-  Eio_mock.Net.on_getaddrinfo net
-    (List.init 2 (fun _ -> `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ]));
   Eio_mock.Net.on_connect net [ connection; connection ];
   let client =
-    Spindle_client.create ~sw ~net ~mono_clock:(Eio.Stdenv.mono_clock env) ()
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup
+      ~mono_clock:(Eio.Stdenv.mono_clock env)
+      ()
   in
   for _ = 1 to 2 do
     match Spindle_client.call client `GET "http://t/" with
@@ -4663,12 +4654,12 @@ let test_a_client_sends_the_url_as_it_was_given () =
     ]
   in
   let net = Eio_mock.Net.make "net" in
-  Eio_mock.Net.on_getaddrinfo net
-    (List.map (fun _ -> `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ]) urls);
   Eio_mock.Net.on_connect net
     (List.map (fun _ -> `Run (fun () -> connect ~sw)) urls);
   let client =
-    Spindle_client.create ~sw ~net ~mono_clock:(Eio.Stdenv.mono_clock env) ()
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup
+      ~mono_clock:(Eio.Stdenv.mono_clock env)
+      ()
   in
   List.iter
     (fun (url, _) ->
@@ -4679,24 +4670,15 @@ let test_a_client_sends_the_url_as_it_was_given () =
   Alcotest.(check (list string))
     "each target as its URL wrote it" (List.map snd urls) !targets
 
-(* eio_posix looks a name up in a system thread no cancellation reaches, so
-   a lookup is stood in for by one that ignores its cancellation and takes
-   ten minutes: the call is still answered at its deadline. *)
+(* A lookup that never answers is given up at the call's deadline. *)
 let test_a_lookup_is_bounded_by_the_call's_deadline () =
   In_memory.run @@ fun env ->
   let clock = Eio.Stdenv.mono_clock env in
   Eio.Switch.run @@ fun sw ->
   let net = Eio_mock.Net.make "net" in
-  Eio_mock.Net.on_getaddrinfo net
-    [
-      `Run
-        (fun () ->
-          Eio.Cancel.protect (fun () ->
-              Eio.Time.Mono.sleep_span clock Mtime.Span.(10 * min));
-          [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ]);
-    ];
+  let lookup _ ~port:_ = Eio.Fiber.await_cancel () in
   let client =
-    Spindle_client.create ~sw ~net ~mono_clock:clock
+    Spindle_client.create ~sw ~net ~lookup ~mono_clock:clock
       ~timeout:Mtime.Span.(200 * ms)
       ()
   in
@@ -4737,19 +4719,20 @@ let test_an_error_says_whether_the_request_went_out () =
         answers;
       `Stop_daemon);
   let net = Eio_mock.Net.make "net" in
-  let address = `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ] in
-  Eio_mock.Net.on_getaddrinfo net (List.init 4 (fun _ -> address));
   Eio_mock.Net.on_connect net
     (`Raise (Eio.Net.err (Connection_failure (Refused In_memory.Peer_closed)))
     :: List.map (fun _ -> `Run (fun () -> connect ~sw)) answers);
   let client =
-    Spindle_client.create ~sw ~net ~mono_clock:(Eio.Stdenv.mono_clock env) ()
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup
+      ~mono_clock:(Eio.Stdenv.mono_clock env)
+      ()
   in
   let went ?(headers = []) url =
     match Spindle_client.call client ~headers ~body:"hi" `POST url with
     | Ok _ -> "answered"
     | Error (`Unsent _) -> "unsent"
     | Error (`Lost _) -> "lost"
+    | Error (`Redirect _) -> "redirect"
   in
   List.iter
     (fun (says, expected, call) ->
@@ -5001,10 +4984,10 @@ let test_each_wait_for_a_streamed_answer_is_bounded () =
         (Spindle.Test.app [ slow ]);
       `Stop_daemon);
   let net = Eio_mock.Net.make "net" in
-  Eio_mock.Net.on_getaddrinfo net
-    [ `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ] ];
   Eio_mock.Net.on_connect net [ `Run (fun () -> connect ~sw) ];
-  let client = Spindle_client.create ~sw ~net ~mono_clock:clock () in
+  let client =
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup ~mono_clock:clock ()
+  in
   let started = Eio.Time.Mono.now clock in
   match
     Spindle_client.stream client
@@ -5015,7 +4998,7 @@ let test_each_wait_for_a_streamed_answer_is_bounded () =
         let second = Spindle_client.Body.read a.body in
         (first, second))
   with
-  | Ok (Ok (`Data "first"), Error (`Lost m))
+  | Ok (Ok (`Data "first"), Error (`Lost (`Timeout, m)))
     when contains ~sub:"no answer within" m ->
       Alcotest.(check int64)
         "the second wait passed at its bound, in nanoseconds" 200_000_000L
@@ -5064,9 +5047,10 @@ let test_a_failed_read_is_answered_again () =
           match Spindle_client.Body.read a.body with
           | Ok (`Data _) -> until_failed ()
           | Ok `End -> "the body ended"
-          | Error (`Lost m) when contains ~sub:"no answer within" m -> (
+          | Error (`Lost (`Timeout, m)) when contains ~sub:"no answer within" m
+            -> (
               match Spindle_client.Body.read a.body with
-              | Error (`Lost again) when String.equal m again ->
+              | Error (`Lost (`Timeout, again)) when String.equal m again ->
                   "the same failure"
               | Ok _ | Error _ -> "something else")
           | Error _ -> "another failure"
@@ -5133,8 +5117,8 @@ let test_an_answer_at_the_deadline_leaves_no_socket_open () =
     "answered, or out of time" true
     (match got with
     | Ok `OK -> true
-    | Error (`Lost m) -> contains ~sub:"no answer within" m
-    | Ok _ | Error (`Unsent _) -> false);
+    | Error (`Lost (`Timeout, _)) -> true
+    | Ok _ | Error (`Lost _ | `Unsent _ | `Redirect _) -> false);
   check_int "and no socket is left open" before (open_sockets ())
 
 let call_on ~net ~clock ~port ?(headers = []) ?body meth path =
@@ -6627,8 +6611,9 @@ let test_https_is_never_spoken_as_plain_http domains () =
       (Printf.sprintf "https://127.0.0.1:%d/hello/kim" port)
   with
   | Error (`Unsent _) -> ()
-  | Error (`Lost m) when contains ~sub:"no answer within" m -> ()
-  | Error (`Lost _) -> Alcotest.fail "a request went out before its handshake"
+  | Error (`Lost (`Timeout, m)) when contains ~sub:"no answer within" m -> ()
+  | Error (`Lost _ | `Redirect _) ->
+      Alcotest.fail "a request went out before its handshake"
   | Ok _ -> Alcotest.fail "an https call was answered in the clear"
 
 (* The framework logs no header value and no query string: a request's
@@ -9780,7 +9765,7 @@ let test_every_error_has_its_words () =
        [ Spindle_http.Private.Head.Response.Closed; Malformed "no status" ]);
   distinct "Test.websocket_error"
     (List.map Spindle.Test.websocket_error_to_string
-       [ Spindle.Test.Refused response; Ended (`Lost "gone") ])
+       [ Spindle.Test.Refused response; Ended (`Lost (`Closed, "gone")) ])
 
 let test_an_app_lists_its_routes () =
   let signed_out = code "signed_out" `Unauthorized in

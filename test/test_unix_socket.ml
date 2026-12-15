@@ -132,7 +132,7 @@ let test_a_call_reaches_a_socket () =
 
 let unsent ~naming = function
   | Ok _ -> Alcotest.failf "answered, though nothing should have"
-  | Error (`Unsent why) ->
+  | Error (`Unsent (_, why)) ->
       check_bool
         (Printf.sprintf "%S names %s" why naming)
         true (contains ~sub:naming why)

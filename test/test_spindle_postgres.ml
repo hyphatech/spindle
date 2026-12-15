@@ -88,7 +88,7 @@ let test_every_failure_has_its_words () =
       `Conflict (Some "users_email_key");
       `Conflict None;
       `Not_serializable "could not serialize access";
-      `Lost "the connection timed out";
+      `Lost (`Closed, "the connection timed out");
       `Db "relation \"users\" does not exist";
     ];
   told "not committed"

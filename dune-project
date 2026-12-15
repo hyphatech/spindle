@@ -102,6 +102,12 @@
    (>= 3.5.2))
   (domain-name
    (>= 0.5.0))
+  (checkseum
+   (>= 0.5.3))
+  (decompress
+   (>= 1.6.0))
+  (optint
+   (>= 0.3.0))
   (digestif
    (>= 1.3.1))
   (logs
@@ -274,9 +280,9 @@
   (spindle
    (= :version))
   (rowtype
-   (and (>= 0.10.0) (< 0.11.0)))
+   (and (>= 0.11.0) (< 0.12.0)))
   (rowtype-postgres
-   (and (>= 0.10.0) (< 0.11.0)))
+   (and (>= 0.11.0) (< 0.12.0)))
   (ptime
    (>= 1.2.0))
   (mtime
@@ -389,9 +395,9 @@
   (spindle
    (= :version))
   (rowtype
-   (and (>= 0.10.0) (< 0.11.0)))
+   (and (>= 0.11.0) (< 0.12.0)))
   (rowtype-sqlite
-   (and (>= 0.10.0) (< 0.11.0)))
+   (and (>= 0.11.0) (< 0.12.0)))
   (ptime
    (>= 1.2.0))
   (mtime

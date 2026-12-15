@@ -503,11 +503,11 @@ let test_a_socket_whose_server_stopped_reading_is_lost () =
             flow);
       Eio.Fiber.await_cancel ());
   let net = Eio_mock.Net.make "net" in
-  Eio_mock.Net.on_getaddrinfo net
-    [ `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ] ];
   Eio_mock.Net.on_connect net [ `Run (fun () -> connect ~sw) ];
   let client =
-    Spindle_client.create ~sw ~net ~mono_clock:(Eio.Stdenv.mono_clock env) ()
+    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup
+      ~mono_clock:(Eio.Stdenv.mono_clock env)
+      ()
   in
   match
     Spindle_client.websocket client

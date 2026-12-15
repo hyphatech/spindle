@@ -1,5 +1,31 @@
 # Changes
 
+## 0.17.0 (2026-12-15)
+
+- `Spindle_client` follows redirects, ten at most, where a 3xx was the
+  answer: `~redirects` sets the limit and `~redirects:0` follows none. The
+  caller's `Authorization` and `Cookie` go to no other origin, and a response
+  has the `url` it came from.
+- `` `Unsent `` and `` `Lost `` carry a reason to match on beside their words,
+  `` `Unsent (`Certificate, words) ``, where they carried the words alone, for
+  a call, a WebSocket and, with rowtype 0.11, a statement.
+  `Spindle_http.Failure` has the type. A redirect not followed is
+  `` `Redirect ``.
+- The client races a host's addresses (RFC 8305), so one that never answers no
+  longer uses up the deadline. It looks a name up in a thread of its own that a
+  cancelled call, or a client closing, does not wait for. `~lookup` takes a
+  resolver in place of the system's, where the client asked `~net`.
+- `~connect_timeout` bounds the lookup, the connection and TLS, and a stream's
+  `~total_timeout` the whole of it.
+- The client finds Haiku's certificates.
+- `Spindle_client.Cookies` keeps cookies between the calls it is given to, by
+  RFC 6265.
+- `~decompress:true` asks for gzip or deflate and decodes the answer, whole or
+  streamed. `spindle-client` installs decompress and checkseum for it.
+- `~user_agent` is sent with every request that has none, and `~icy:true`
+  reads an old radio station's `ICY` status line.
+- `spindle-postgres` and `spindle-sqlite` take rowtype 0.11.
+
 ## 0.16.0 (2026-12-07)
 
 - Breaking: wiretype 0.8 is required. `[@@deriving wiretype]` names a

@@ -94,9 +94,10 @@ type close = { code : close_code; reason : string }
 type error =
   [ `Socket of [ `Closed of close ]
     (** closed, by either end: the socket's own state, under its name *)
-  | `Lost of string
-    (** the connection ended without a close, or went silent, or stopped taking
-        what was written: in words for the log *)
+  | `Lost of Failure.reason * string
+    (** the connection ended without a close ([`Closed]), or went silent or
+        stopped taking what was written ([`Timeout]): why, and in words for the
+        log *)
   | `Undecodable of string
     (** a message its description could not read, in words for the log; the
         socket is still open *)
