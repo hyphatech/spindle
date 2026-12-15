@@ -75,7 +75,7 @@ type close = { code : close_code; reason : string }
 
 type error =
   [ `Socket of [ `Closed of close ]
-  | `Lost of string
+  | `Lost of Failure.reason * string
   | `Undecodable of string
   | `Unwritable of string ]
 
@@ -83,13 +83,13 @@ type error =
    tags a handler joins with its own. *)
 type ended =
   | Closed of close
-  | Lost of string
+  | Lost of Failure.reason * string
   | Undecodable of string
   | Unwritable of string
 
 let answered : ended -> [> error ] = function
   | Closed c -> `Socket (`Closed c)
-  | Lost m -> `Lost m
+  | Lost (reason, m) -> `Lost (reason, m)
   | Undecodable m -> `Undecodable m
   | Unwritable m -> `Unwritable m
 
@@ -98,7 +98,7 @@ let error_to_string : [< error ] -> string = function
       Printf.sprintf "closed, %d" (code_to_int code)
   | `Socket (`Closed { code; reason }) ->
       Printf.sprintf "closed, %d: %s" (code_to_int code) reason
-  | `Lost m -> "lost: " ^ m
+  | `Lost (_, m) -> "lost: " ^ m
   | `Undecodable m -> "a message that could not be read: " ^ m
   | `Unwritable m -> "a message that could not be written: " ^ m
 
@@ -154,8 +154,9 @@ let flush_bounded t () =
     else
       Error
         (Lost
-           (Format.asprintf "nothing written was taken for %a" Mtime.Span.pp
-              t.send_timeout))
+           ( `Timeout,
+             Format.asprintf "nothing written was taken for %a" Mtime.Span.pp
+               t.send_timeout ))
   in
   match
     Eio.Fiber.first
@@ -166,7 +167,7 @@ let flush_bounded t () =
   with
   | flushed -> flushed
   | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
-  | exception ex -> Error (Lost (Printexc.to_string ex))
+  | exception ex -> Error (Lost (`Closed, Printexc.to_string ex))
 
 let write t opcode payload =
   let is_data =
@@ -185,8 +186,9 @@ let write t opcode payload =
       | Some key when String.length key <> mask_bytes ->
           let e =
             Lost
-              (Printf.sprintf "a mask of %d bytes, where a frame takes %d"
-                 (String.length key) mask_bytes)
+              ( `Request,
+                Printf.sprintf "a mask of %d bytes, where a frame takes %d"
+                  (String.length key) mask_bytes )
           in
           L.err (fun m -> m "%s" (error_to_string (answered e)));
           end_with t e;
@@ -203,7 +205,8 @@ let write t opcode payload =
           (* §5.2: the peer reads the rest of the declared length as this
              frame's payload, so after a frame cut off nothing may follow. *)
           | exception (Eio.Cancel.Cancelled _ as ex) ->
-              end_with t (Lost "a send was cancelled partway through its frame");
+              end_with t
+                (Lost (`Closed, "a send was cancelled partway through its frame"));
               raise ex))
 
 let close_payload code reason =
@@ -439,9 +442,9 @@ let read_frames t ~side ~max_message ~heard reader =
   match next None with
   | ended -> ended
   | exception (End_of_file | Eio.Io _) ->
-      Lost "the connection ended without a close"
+      Lost (`Closed, "the connection ended without a close")
   | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
-  | exception ex -> Lost (Printexc.to_string ex)
+  | exception ex -> Lost (`Closed, Printexc.to_string ex)
 
 (* Pings after [keep_alive] without a byte of a frame, and gives up at
    twice that. A peer still sending a large message slowly is heard, and
@@ -455,7 +458,8 @@ let ping_while_silent t ~keep_alive ~last_heard_at =
       Mtime.span (Atomic.get last_heard_at) (Eio.Time.Mono.now t.clock)
     in
     if not (Mtime.Span.is_shorter silent ~than:give_up) then
-      Lost (Format.asprintf "nothing heard for %a" Mtime.Span.pp silent)
+      Lost
+        (`Timeout, Format.asprintf "nothing heard for %a" Mtime.Span.pp silent)
     else if not (Mtime.Span.is_shorter silent ~than:keep_alive) then (
       match write t Frame.Ping "" with
       | Error e -> e

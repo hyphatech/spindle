@@ -5,6 +5,7 @@
 (library
  (name spindle_client)
  (public_name spindle-client)
+ (private_modules location inflate cookies)
  (libraries
   spindle_http
   wiretype
@@ -12,6 +13,8 @@
   eio.unix
   ; A Unix socket, connected the same way on every system.
   unix
+  ; A name is looked up in a thread no call waits for.
+  threads.posix
   cstruct
   iomux
   mtime
@@ -22,6 +25,13 @@
   x509
   ipaddr
   ca-certs
+  ; The clock a certificate is checked by where the store is Haiku's.
+  ptime.clock.os
+  ; A gzip or deflate answer, inflated in OCaml.
+  decompress.de
+  checkseum
+  checkseum.ocaml
+  optint
   mirage-crypto-rng
   mirage-crypto-rng.unix
   ; PKCE's S256 (RFC 7636 §4.2).

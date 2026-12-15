@@ -76,7 +76,10 @@ let of_response ~request_meth (head : Head.Response.t) =
         | `Under_chunked | `Not_chunked ->
             Error "a transfer coding this reader does not decode")
 
-type state = Size_line | In_chunk of int | Done | Failed of string
+(* Why a body could not be read to its end: the connection went first, or
+   what came is no body. *)
+type broken = Cut of string | Malformed of string
+type state = Size_line | In_chunk of int | Done | Failed of broken
 
 (* [extensions] counts the bytes after ";" on chunk-size lines, which are
    never delivered but count against the body's limit. *)
@@ -102,7 +105,9 @@ let bytes_spent r = r.consumed + r.extensions
 (* The largest piece read at once. *)
 let piece_bytes = 65_536
 
-exception Broken of string
+exception Broken of broken
+
+let malformed m = raise (Broken (Malformed m))
 
 (* [Failure] is [Buf_read]'s parser refusing a byte it expected; anything
    else the flow raises, a TLS alert say, is the flow failing under the
@@ -110,12 +115,12 @@ exception Broken of string
 let read_or_break r f =
   match f r.ic with
   | v -> v
-  | exception End_of_file -> raise (Broken "the body ended early")
+  | exception End_of_file -> raise (Broken (Cut "the body ended early"))
   | exception Eio.Buf_read.Buffer_limit_exceeded ->
-      raise (Broken "a chunk-size line longer than the buffer")
-  | exception Failure _ -> raise (Broken "a chunk not followed by CRLF")
+      malformed "a chunk-size line longer than the buffer"
+  | exception Failure _ -> malformed "a chunk not followed by CRLF"
   | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
-  | exception ex -> raise (Broken (Printexc.to_string ex))
+  | exception ex -> raise (Broken (Cut (Printexc.to_string ex)))
 
 (* CRLF only, where RFC 9112 §7.1 gives no leniency -- a chunk-size line, a
    chunk's end, a trailer line: a reader that took a bare LF here would find
@@ -129,15 +134,14 @@ let read_crlf_line r =
             Eio.Buf_read.char '\n' ic;
             Some l)
   with
-  | None -> raise (Broken "a line in a chunked body past the buffer")
+  | None -> malformed "a line in a chunked body past the buffer"
   | Some l ->
       let n = String.length l in
       if n = 0 || not (Char.equal l.[n - 1] '\r') then
-        raise (Broken "a line in a chunked body ending in LF")
+        malformed "a line in a chunked body ending in LF"
       else
         let l = String.sub l 0 (n - 1) in
-        if String.contains l '\r' then
-          raise (Broken "a bare CR in a chunked body")
+        if String.contains l '\r' then malformed "a bare CR in a chunked body"
         else l
 
 (* Up to [n] of what is buffered, waiting for at least one byte. *)
@@ -171,7 +175,7 @@ let chunk_size line =
           Grammar.parse ~what:"chunk extensions" chunk_extensions
             (String.sub line i (String.length line - i))
         with
-        | Error m -> raise (Broken m)
+        | Error m -> malformed m
         | Ok () ->
             let s = String.sub line 0 i in
             let rec trimmed_length n =
@@ -186,7 +190,7 @@ let chunk_size line =
     && String.length size <= 15
     && String.for_all is_hex size
   then int_of_string ("0x" ^ size)
-  else raise (Broken "a chunk size that is not one")
+  else malformed "a chunk size that is not one"
 
 (* Held to the head's field grammar: a line that is not a field is where a
    reader that skips it and one that does not part ways. *)
@@ -195,17 +199,17 @@ let rec skip_trailer r ~seen =
   | "" -> ()
   | line -> (
       let seen = seen + String.length line in
-      if seen > r.max_trailer then raise (Broken "a trailer past its limit")
+      if seen > r.max_trailer then malformed "a trailer past its limit"
       else
         match Field.parse line with
         | Ok _ -> skip_trailer r ~seen
-        | Error detail -> raise (Broken ("a trailer line: " ^ detail)))
+        | Error detail -> malformed ("a trailer line: " ^ detail))
 
 (* At most [n] bytes; [None] at the end. *)
 let rec next r n =
   match (r.framing, r.state) with
   | _, Done -> None
-  | _, Failed m -> raise (Broken m)
+  | _, Failed why -> raise (Broken why)
   | No_body, _ -> None
   | Fixed total, _ ->
       let left = total - r.consumed in
@@ -256,9 +260,11 @@ let rec next r n =
 let fail_on_break r f =
   match f () with
   | v -> v
-  | exception Broken m ->
-      r.state <- Failed m;
-      raise (Broken m)
+  | exception Broken why ->
+      r.state <- Failed why;
+      raise (Broken why)
+
+let unread = function Cut m -> `Cut m | Malformed m -> `Unreadable m
 
 let read r ~max ~reserve =
   (* Pieces rather than a buffer sized ahead: most bodies arrive as one
@@ -279,7 +285,7 @@ let read r ~max ~reserve =
   | No_body -> Ok ""
   | Fixed n when n > max -> Error `Too_large
   | Fixed _ | Chunked | Until_close -> (
-      try collect [] with Broken m -> Error (`Unreadable m))
+      try collect [] with Broken why -> Error (unread why))
 
 let read_some r ~max ~reserve =
   match r.framing with
@@ -291,7 +297,7 @@ let read_some r ~max ~reserve =
           if bytes_spent r > max then Error `Too_large
           else if not (reserve (String.length s)) then Error `Over_budget
           else Ok (`Data s)
-      | exception Broken m -> Error (`Unreadable m))
+      | exception Broken why -> Error (unread why))
 
 let discard r ~limit =
   let rec discard_up_to left =

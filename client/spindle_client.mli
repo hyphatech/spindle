@@ -26,9 +26,10 @@
     cannot be watched and is closed after its call instead. A call never waits
     for a connection -- past the ones kept it opens its own -- because waiting
     would make one call's latency another's, and how many calls run at once is
-    the caller's to limit. A new connection is opened through [net]: it tries
-    each address the host's name resolves to there, in the order the resolver
-    gives them, until one connects.
+    the caller's to limit. A new connection is opened through [net], to the
+    first of the host's addresses to answer (RFC 8305): the families take turns,
+    in the order the lookup gave them, an attempt starts 250 ms after the one
+    before it or as soon as one has failed, and the others are closed.
 
     A server on a Unix socket is named in the URL --
     [http+unix://%2Frun%2Fapp.sock/health], the path percent-encoded as its
@@ -37,10 +38,10 @@
     and a connection is kept for the socket. One that cannot be reached is
     [`Unsent], naming the path.
 
-    A call has a deadline, which covers all of it -- the name's lookup included,
-    which one fiber of the client's, on [sw], runs for every domain, so a lookup
-    the system will not cancel is left to end in the background -- and one whose
-    deadline passes closes its connection rather than give it back. A request is
+    A call has a deadline, which covers all of it, and one whose deadline passes
+    closes its connection rather than give it back. The name's lookup runs in a
+    thread of its own, since no system cancels one, and nothing waits for a
+    lookup given up: not its call, and not the client as it closes. A request is
     sent a second time only where that cannot be wrong: one that could not be
     written on a kept connection, and one that means the same done twice --
     [GET], [HEAD], [PUT], [DELETE], [OPTIONS], [TRACE] -- that met a kept
@@ -49,21 +50,42 @@
     the request went out, [`Unsent] or [`Lost], since only one that did not can
     be sent again blind.
 
-    HTTPS is TLS against the system's certificates, set up once per client. A
-    machine with no usable trust store cannot verify anybody, and the honest
-    answer is that the call cannot be made, not that it is trusted anyway:
-    [`Unsent], on every https call, and plain http unaffected.
+    A redirect is followed -- [301], [302], [303], [307] and [308], at most ten
+    -- by RFC 9110 §15.4: a [303] with a [GET], or a [HEAD] where that was the
+    method; a [301] and a [302] with a [GET] where the method was [POST]; and
+    otherwise with the method and the body it had. [Location] is resolved by RFC
+    3986 §5.2 as it was written, byte for byte. Another scheme, host or port is
+    sent neither the caller's [Authorization] nor its [Cookie], from there to
+    the end of the chain. A redirect from [https] to [http], to a scheme other
+    than the two, to a Unix socket, or past the limit, which is how a loop ends,
+    is [`Redirect]. Once a request of a chain went out, what stops the next is
+    [`Lost]: the server may have acted on the first.
+
+    HTTPS is TLS against the system's certificates -- Haiku's among them -- set
+    up once per client. A machine with no usable trust store cannot verify
+    anybody, and the honest answer is that the call cannot be made, not that it
+    is trusted anyway: [`Unsent], on every https call, and plain http
+    unaffected.
 
     Cancellation is never an error here. It is how Eio stops work nobody is
     waiting for, and it passes through. *)
 
 type t
 
+type lookup =
+  string -> port:int -> (Eio.Net.Sockaddr.stream list, string) result
+(** A host name's addresses, or why it has none, in words. It runs in the fiber
+    of the call that asks, which may be cancelled while it waits. *)
+
 val create :
   sw:Eio.Switch.t ->
   net:_ Eio.Net.t ->
   mono_clock:_ Eio.Time.Mono.t ->
   ?timeout:Mtime.Span.t ->
+  ?connect_timeout:Mtime.Span.t ->
+  ?redirects:int ->
+  ?user_agent:string ->
+  ?lookup:lookup ->
   ?max_body:int ->
   ?per_host:int ->
   ?idle_timeout:Mtime.Span.t ->
@@ -74,18 +96,29 @@ val create :
     the client keeps its connections outside any server. [timeout] (30 s) is
     every call's deadline unless the call names its own, measured on
     [mono_clock], which is monotonic so that a wall clock that jumps moves no
-    deadline; [max_body] (16 MiB) is the longest answer read. [per_host] (4)
-    bounds the idle connections each domain keeps for one scheme, host and port
-    -- never how many calls run at once -- and [idle_timeout] (15 s) retires one
-    unused that long, or a second before the server's [Keep-Alive: timeout=]
-    where it said less, and keeps none where it said a second or less: well
-    inside common servers' own idle limits, so a server closing in the instant a
-    request is written is rare. [authenticator] is what a server's certificate
-    is checked against, the system's trust store unless given: a test gives one
-    that trusts a certificate it made. *)
+    deadline. [connect_timeout] (none) bounds the part of it before a request
+    can go out -- the lookup, the connection and TLS's handshake together, again
+    for each redirect -- and passing it is [`Unsent]. [redirects] (10) is how
+    many a call follows; with [0] a redirect is the answer. [user_agent] is the
+    [User-Agent] of every request whose headers have none, a WebSocket's
+    handshake among them; none is sent without it. [lookup] (the system's) finds
+    a host's addresses, and is not asked for an address. [max_body] (16 MiB) is
+    the longest answer read. [per_host] (4) bounds the idle connections each
+    domain keeps for one scheme, host and port -- never how many calls run at
+    once -- and [idle_timeout] (15 s) retires one unused that long, or a second
+    before the server's [Keep-Alive: timeout=] where it said less, and keeps
+    none where it said a second or less: well inside common servers' own idle
+    limits, so a server closing in the instant a request is written is rare.
+    [authenticator] is what a server's certificate is checked against, the
+    system's trust store unless given: a test gives one that trusts a
+    certificate it made. *)
 
 val run :
   ?timeout:Mtime.Span.t ->
+  ?connect_timeout:Mtime.Span.t ->
+  ?redirects:int ->
+  ?user_agent:string ->
+  ?lookup:lookup ->
   ?max_body:int ->
   ?per_host:int ->
   ?idle_timeout:Mtime.Span.t ->
@@ -109,6 +142,8 @@ val run :
     {!create} on the program's own switch. *)
 
 type 'body response = {
+  url : string;
+      (** where it came from: the URL called, or the last redirect's *)
   status : Spindle_http.Status.t;
   headers : (string * string) list;  (** names lower-cased *)
   body : 'body;
@@ -118,44 +153,97 @@ type 'body response = {
 (** A response, its body's type saying how it arrived, so what reads its status
     and headers reads either. *)
 
+type reason = Spindle_http.Failure.reason
+(** What went wrong, to match on. *)
+
 type error =
-  [ `Unsent of string
+  [ `Unsent of reason * string
     (** the request did not go out whole, so the server cannot have acted on it
-        and it may be sent again: a URL with no host, or a scheme other than
-        [http] and [https]; a host with no address, or none of whose addresses
-        connects; no usable trust store, an [https] host that is neither a name
-        nor an address, or a TLS handshake that failed; a request target or
-        field that cannot be written, or a field the client writes itself; and a
-        request the connection would not take. In words for the log. *)
-  | `Lost of string
+        and it may be sent again:
+        - [`Address], a URL with no host, or a scheme other than [http] and
+          [https], or an [https] host that is neither a name nor an address;
+        - [`Request], a target or a field that cannot be written, or a field the
+          client writes itself;
+        - [`Lookup], a host with no address, and [`Connect], none of whose
+          addresses connects;
+        - [`Certificate], a certificate that is expired, not trusted or another
+          host's;
+        - [`Tls], any other handshake that failed, or no usable trust store;
+        - [`Timeout], [connect_timeout] passing;
+        - [`Closed], a request the connection would not take. *)
+  | `Lost of reason * string
     (** the request may have gone out and no whole answer came back, so the
-        server may have acted on it and it is never sent again blind: the
-        deadline passing, before the request went out or after -- its words say
-        which deadline; the connection closing or failing before the answer
-        ended; an answer that cannot be read, whose length cannot be told, that
-        is cut short or is longer than [max_body], or an event longer than it;
-        and, for a WebSocket, a [101] that does not accept the handshake. In
-        words for the log. *) ]
-(** The words every Hypha library uses for what happened to the work, so a
+        server may have acted on it and it is never sent again blind:
+        - [`Timeout], the deadline passing, before the request went out or
+          after;
+        - [`Closed], the connection closing or failing before the answer ended;
+        - [`Tls], TLS failing under the answer;
+        - [`Unreadable], an answer that cannot be read or decoded, or whose
+          length cannot be told, and a [101] that does not accept a WebSocket's
+          handshake;
+        - [`Too_large], an answer longer than [max_body], or an event;
+        - any of [`Unsent]'s, for a redirect's request once the first went out.
+    *)
+  | `Redirect of string
+    (** a redirect not followed: one more than [redirects], a loop among them,
+        or one to where no redirect may go *) ]
+(** Each with words for the log. [`Unsent] and [`Lost] are the words every Hypha
+    library uses for what happened to the work, with the same reasons, so a
     handler's one [let*] runs over a call here and a statement there. *)
 
 val error_to_string : [< error ] -> string
 
+(** Cookies kept between calls, in memory, by RFC 6265 §5: what a server set,
+    sent back where its domain, path, expiry, [Secure] and host say, at every
+    request of a chain of redirects. *)
+module Cookies : sig
+  type t
+  (** A store, for the calls it is given to, on any domain. *)
+
+  val create : now:(unit -> Ptime.t) -> unit -> t
+  (** An empty one; [now] says when a cookie expires. It keeps a cookie of at
+      most 4 KiB, 50 of them a domain and 3000 in all, the least recently used
+      going first. It knows no list of public suffixes: a [Domain] of one label,
+      [com], is refused and one like [co.uk] is not, so a host that is not
+      trusted is given a store of its own. A Unix socket neither sets a cookie
+      nor is sent one. *)
+
+  val clear : t -> unit
+  (** Forgets every cookie. *)
+end
+
 val call :
   t ->
   ?timeout:Mtime.Span.t ->
+  ?connect_timeout:Mtime.Span.t ->
+  ?redirects:int ->
+  ?decompress:bool ->
+  ?cookies:Cookies.t ->
+  ?icy:bool ->
   ?headers:(string * string) list ->
   ?body:string ->
   Spindle_http.Meth.t ->
   string ->
   (string response, [> error ]) result
 (** [call t meth url]. Any status is an answer: what a [4xx] means is the
-    caller's to say. The URL's path and query are sent byte for byte as it wrote
-    them, so a signed URL arrives as it was signed, and its fragment is not
-    sent. One [debug] line per call on [spindle-client] -- the method, the host,
-    the status, whether the connection was new or kept, and how long it took,
-    and never a header or a body, because they are where a credential travels.
-*)
+    caller's to say, but for a redirect's, which is followed. The URL's path and
+    query are sent byte for byte as it wrote them, so a signed URL arrives as it
+    was signed, and its fragment is not sent.
+
+    [timeout], [connect_timeout] and [redirects] are the client's unless given.
+    [decompress] ([false]) asks for [gzip] or [deflate] and decodes an answer in
+    either, [max_body] bounding what it decodes to: the answer then has no
+    [Content-Encoding] and no [Content-Length], which described what the caller
+    is not given. An answer with no [Content-Encoding] is left as it is, a [.gz]
+    file among them, and a call with a [Range] or an [Accept-Encoding] of its
+    own neither asks nor decodes. [cookies] is the store it sends from and keeps
+    to, a [Cookie] of the caller's going first; without one, none is sent or
+    kept. [icy] ([false]) reads a status line that starts [ICY], an old radio
+    station's, as HTTP/1.0's.
+
+    One [debug] line per call on [spindle-client] -- the method, the host, the
+    status, whether the connection was new or kept, and how long it took, and
+    never a header or a body, because they are where a credential travels. *)
 
 (** {1 An answer read as it arrives} *)
 
@@ -173,7 +261,13 @@ end
 val stream :
   t ->
   ?timeout:Mtime.Span.t ->
+  ?connect_timeout:Mtime.Span.t ->
   ?read_timeout:Mtime.Span.t ->
+  ?total_timeout:Mtime.Span.t ->
+  ?redirects:int ->
+  ?decompress:bool ->
+  ?cookies:Cookies.t ->
+  ?icy:bool ->
   ?headers:(string * string) list ->
   ?body:string ->
   Spindle_http.Meth.t ->
@@ -183,11 +277,13 @@ val stream :
 (** [stream t meth url f]: [f] handed the answer as its head arrives, its body
     to read as it comes -- a model's streamed answer, a download too large to
     hold. [timeout] (the client's) bounds the head, and [read_timeout]
-    ([timeout]) each wait for more of the body, never the whole, since a
-    stream's length is its own. The connection is kept after [f] only when it
-    read the body to its end and neither side said [close]; otherwise it is
-    closed, which is how [f] stops a stream early. A request is sent again where
-    {!call} would send it. *)
+    ([timeout]) each wait for more of the body. [total_timeout] (none) bounds
+    the whole, from the call to the body's end: once it passes, the read that
+    waits, or the next, fails with [`Timeout], and [f] is not cancelled.
+    [decompress] decodes the body a piece at a time, and the rest are {!call}'s.
+    The connection is kept after [f] only when it read the body to its end and
+    neither side said [close]; otherwise it is closed, which is how [f] stops a
+    stream early. A request is sent again where {!call} would send it. *)
 
 (** How an events stream ended. *)
 type events_end =
@@ -216,7 +312,7 @@ val events :
 (** {1 A WebSocket} *)
 
 type websocket_error =
-  [ error
+  [ `Unsent of reason * string
   | `Not_upgraded of string response
     (** the server answered, without a [101] *)
   | Spindle_http.Websocket.error ]

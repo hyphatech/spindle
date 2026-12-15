@@ -2,6 +2,7 @@ module Status = Status
 module Meth = Meth
 module Version = Version
 module Field = Field
+module Failure = Failure
 module Media_type = Media_type
 module Accept = Accept
 module Auth = Auth

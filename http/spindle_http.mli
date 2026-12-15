@@ -12,6 +12,7 @@ module Status = Status
 module Meth = Meth
 module Version = Version
 module Field = Field
+module Failure = Failure
 
 (** {1 Values a field carries} *)
 

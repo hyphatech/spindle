@@ -37,13 +37,9 @@ its connections when `f` returns.
 
 `call client meth url` answers `Ok` with the `status` (the same
 `Spindle_http.Status.t` variant your routes answer with), the `headers` (names
-lower-cased) and the whole `body` -- **any status is an answer**, so a
-`` `Not_found `` is `Ok`. `Error` says whether the request went out:
-`` `Unsent `` (no connection, bad TLS, a URL it cannot call -- the server never
-saw it, so sending it again is safe) or `` `Lost `` (it may have gone, and the
-answer was cut short, unreadable, or never came before the deadline -- the
-server may have acted on it). Send a
-body with `~body` and `~headers`:
+lower-cased), the whole `body`, and the `url` it came from, the last one where
+it was [redirected](#redirects) -- **any other status is an answer**, so a
+`` `Not_found `` is `Ok`. Send a body with `~body` and `~headers`:
 
 ```ocaml
 match
@@ -57,6 +53,79 @@ with
       (Printf.sprintf "upstream answered %d" (Spindle_http.Status.to_int r.status))
 | Error e -> Error (Spindle_client.error_to_string e)
 ```
+
+### When a call fails
+
+An error says whether the request went out, why it failed, and the words for a
+log:
+
+| Error | What it means |
+|---|---|
+| `` `Unsent (reason, words) `` | the server never saw the request, so sending it again is safe |
+| `` `Lost (reason, words) `` | the request may have gone, and no whole answer came: the server may have acted on it |
+| `` `Redirect words `` | a redirect the client does not follow, or one too many |
+
+| Reason | |
+|---|---|
+| `` `Address `` | a URL the client cannot call |
+| `` `Request `` | a header or a path that cannot be sent |
+| `` `Lookup `` | the host has no address |
+| `` `Connect `` | nothing took the connection |
+| `` `Certificate `` | the certificate has expired, is not trusted, or is another host's |
+| `` `Tls `` | any other failure of TLS |
+| `` `Timeout `` | a limit passed |
+| `` `Closed `` | the connection closed |
+| `` `Unreadable `` | the answer is not HTTP, or its body does not decode |
+| `` `Too_large `` | the answer is longer than `~max_body` |
+
+So an app has its own words for the ones its user can act on:
+
+```ocaml
+let tell_the_user : Spindle_client.error -> string = function
+  | `Unsent (`Certificate, _) -> "This site's certificate is not valid."
+  | `Unsent ((`Lookup | `Connect), _) -> "The site cannot be reached."
+  | `Unsent (`Timeout, _) | `Lost (`Timeout, _) -> "The site took too long."
+  | e -> Spindle_client.error_to_string e
+```
+
+A statement's failure in rowtype and a WebSocket's are the same `` `Unsent ``
+and `` `Lost ``, so one `let*` runs over all of them.
+
+### Redirects
+
+A `301`, `302`, `303`, `307` or `308` is followed, at most ten in a row: a
+`303` with a `GET`, a `POST` answered `301` or `302` with a `GET` too, and the
+rest with the method and body they had. `~redirects` sets another limit, on the
+client or on one call, and with `~redirects:0` the redirect is the answer.
+
+Your `Authorization` and `Cookie` headers go no further than the scheme, host
+and port you sent them to. A redirect from `https` to `http` is not followed,
+nor one to a Unix socket. The deadline covers them all, and once the first
+request went out a failure is `` `Lost ``, since the server may have acted on
+it.
+
+### Cookies
+
+None are kept unless a call is given a store:
+
+```ocaml
+let cookies = Spindle_client.Cookies.create ~now:Ptime_clock.now () in
+let signed_in = Spindle_client.call client ~cookies ~body `POST sign_in_url in
+let playlist = Spindle_client.call client ~cookies `GET playlist_url in
+...
+```
+
+It keeps what servers set and sends it back where RFC 6265 says, at each
+redirect too, in memory alone. It knows no list of public suffixes, so a server
+at `a.co.uk` can set a cookie for all of `co.uk`: give a host you do not trust
+a store of its own.
+
+### Compressed answers
+
+With `~decompress:true` a call asks for gzip or deflate and gives you the body
+decoded. `~max_body` bounds what it decodes to. A file that is itself a `.gz`
+is left as it is, and so is the answer to a call with a `Range` or an
+`Accept-Encoding` of your own.
 
 ### A server on a Unix socket
 
@@ -99,10 +168,14 @@ let () =
 | Option | Default | |
 |---|---|---|
 | `~timeout` | 30 s | each call's deadline, over the whole call; a call can name its own |
+| `~connect_timeout` | none | the part of it spent on the lookup, the connection and TLS; a call can name its own |
+| `~redirects` | 10 | how many redirects a call follows; a call can name its own |
+| `~user_agent` | none | the `User-Agent` of a request that has none |
 | `~max_body` | 16 MiB | the longest answer read |
 | `~per_host` | 4 | idle connections kept per scheme, host and port, on each domain |
 | `~idle_timeout` | 15 s | how long an unused connection is kept |
 | `~authenticator` | system trust store | what a server's certificate is checked against |
+| `~lookup` | the system's | finds a host's addresses: a resolver of your own, or a test's |
 
 Each wait is an `Mtime.Span.t`: `~timeout:Mtime.Span.(10 * s)`.
 
@@ -111,6 +184,10 @@ Good to know:
 - Connections are reused when the answer was read to its end and neither side
   said `close`. A call never waits for a free connection; it opens its own.
   Limiting how many calls run at once is up to you.
+- A host's addresses are raced: one that has not answered within 250 ms is
+  joined by the next, IPv6 and IPv4 in turn, and the first to connect is used.
+- A cancelled call returns at once, and its connection is closed, whatever it
+  was waiting for.
 - A request is retried only when that is safe: one that could not be written
   on a reused connection, or an idempotent one (`GET`, `HEAD`, `PUT`,
   `DELETE`, `OPTIONS`, `TRACE`) whose reused connection closed before any
@@ -139,7 +216,13 @@ Spindle_client.stream client `GET url (fun response ->
 `~timeout` bounds the head, and `~read_timeout` each wait for more of the
 body. A read that fails is the body's end: every read after it answers the
 same error, so waiting longer means a longer `~read_timeout`, not a second
-read. To stop early, return: the connection is then closed.
+read. `~total_timeout` bounds the whole stream, which has no limit without it:
+once it passes, the next read answers `` `Lost (`Timeout, _) ``. To stop early,
+return: the connection is then closed. The other options are a call's, and a
+body is decoded and held a piece at a time, however long it is.
+
+An internet radio station that answers `ICY 200 OK` is read with `~icy:true`,
+its `icy-*` headers among the rest.
 
 ## Server-Sent Events
 

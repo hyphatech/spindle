@@ -8,6 +8,7 @@
 (tests
  (names
   test_spindle
+  test_client
   test_access
   test_openapi
   test_wire
@@ -54,6 +55,7 @@
   httpun
   ; A second implementation of gzip, to read back what the server wrote.
   decompress.gz
+  decompress.zl
   decompress.de
   angstrom
   cstruct

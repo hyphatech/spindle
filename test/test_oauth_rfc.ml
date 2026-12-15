@@ -1209,7 +1209,7 @@ let browse client url =
       let headers =
         if String.equal cookie "" then [] else [ ("cookie", cookie) ]
       in
-      match Spindle_client.call client ~headers `GET url with
+      match Spindle_client.call client ~redirects:0 ~headers `GET url with
       | Error e ->
           Alcotest.failf "the browser: %s" (Spindle_client.error_to_string e)
       | Ok r -> (

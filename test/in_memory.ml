@@ -194,6 +194,9 @@ let at_once ~clock flow =
   in
   Eio.Resource.T (t, Eio.Flow.Pi.source (module At_once))
 
+(* Every name at one address, which a mock network connects as it likes. *)
+let lookup _ ~port = Ok [ `Tcp (Eio.Net.Ipaddr.V4.loopback, port) ]
+
 (* Past an hour of virtual time a test is waiting for something that will
    not come: a server's sweep ticks for ever, so the backend never finds
    every fiber idle to report the deadlock itself. *)

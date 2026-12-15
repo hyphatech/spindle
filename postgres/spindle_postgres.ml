@@ -22,7 +22,7 @@ let refusal : [< error ] -> Spindle.Refusal.t = function
   | `Pool `Closed ->
       L.warn (fun m -> m "the database pool is closed");
       Spindle.Refusal.busy ()
-  | `Unsent detail ->
+  | `Unsent (_, detail) ->
       L.warn (fun m -> m "the database could not be reached: %s" detail);
       Spindle.Refusal.busy ()
   | `Not_committed detail -> Spindle.Refusal.internal ~detail

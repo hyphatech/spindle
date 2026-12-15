@@ -701,9 +701,9 @@ let request_body ~limits ~state ~deadline ~framing ~reader ~req ic out progress
     | `Over_budget ->
         progress.over_budget <- true;
         Error Body.Over_budget
-    | `Unreadable _ when Deadline.passed deadline ->
+    | (`Cut _ | `Unreadable _) when Deadline.passed deadline ->
         Error (Body.Unreadable "the body stopped arriving")
-    | `Unreadable detail -> Error (Body.Unreadable detail)
+    | `Cut detail | `Unreadable detail -> Error (Body.Unreadable detail)
   in
   (* The route's limit where it gave one, the server's where it did not. *)
   let route_or ours = function Some limit -> limit | None -> ours in
