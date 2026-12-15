@@ -1,5 +1,14 @@
 # Changes
 
+## 0.18.1 (2026-12-15)
+
+- The client reads a body in pieces of up to 64 KiB, where it read 4 KiB at a
+  time. A long body takes about an eighth of the processor time over plain
+  HTTP, and a third less over HTTPS.
+- A connection that fails is told in one line of plain words, `cannot reach
+  example.com: connection refused`, where the words were Eio's own for its
+  exception, over two lines.
+
 ## 0.18.0 (2026-12-15)
 
 - The client finds the system's certificates through ca-certs alone, where it

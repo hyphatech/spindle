@@ -4,6 +4,7 @@
 module Head = Spindle_http.Private.Head
 module Framing = Spindle_http.Private.Framing
 module Write = Spindle_http.Private.Write
+module Io_error = Spindle_http.Private.Io_error
 module Field = Spindle_http.Field
 module Status = Spindle_http.Status
 module Trace = Spindle_http.Trace
@@ -63,7 +64,7 @@ let net_lookup ~sw net =
   let look_up host ~port =
     match Eio.Net.getaddrinfo_stream net host ~service:(string_of_int port) with
     | addresses -> Ok addresses
-    | exception (Eio.Io _ as ex) -> Error (Printexc.to_string ex)
+    | exception (Eio.Io _ as ex) -> Error (Io_error.to_string ex)
   in
   Eio.Fiber.fork_daemon ~sw (fun () ->
       let rec serve () =
@@ -442,7 +443,7 @@ let attempt_delay = Mtime.Span.(250 * ms)
    [attempt_delay] after the one before it, or as soon as one has failed.
    [held] is told of the winner before anything can be cancelled, and one
    that connected beside it is closed. *)
-let race ~sw ~held t addresses =
+let race ~sw ~held t target addresses =
   let ended = Eio.Stream.create max_int in
   let attempt addr () =
     Eio.Stream.add ended
@@ -453,7 +454,7 @@ let race ~sw ~held t addresses =
       | exception ((Eio.Io _ | Unix.Unix_error _) as ex) ->
           L.debug (fun m ->
               m "%a: %s" Eio.Net.Sockaddr.pp addr (Printexc.to_string ex));
-          `Refused (Printexc.to_string ex));
+          `Refused (Io_error.to_string ex));
     `Stop_daemon
   in
   let close (socket, _, release) =
@@ -473,7 +474,8 @@ let race ~sw ~held t addresses =
   Eio.Switch.run @@ fun attempts ->
   let start addr = Eio.Fiber.fork_daemon ~sw:attempts (attempt addr) in
   let rec next ~running ~why = function
-    | [] when running = 0 -> cannot_send `Connect "%s" why
+    | [] when running = 0 ->
+        cannot_send `Connect "cannot reach %s: %s" target.authority why
     | waiting -> (
         let heard () =
           match Eio.Stream.take ended with
@@ -579,7 +581,7 @@ let connect ~sw ~held ~connect_timeout t target =
         | exception Unix.Unix_error (code, _, _) ->
             cannot_send `Connect "cannot reach the socket %s: %s" path
               (Unix.error_message code))
-    | None -> race ~sw ~held t (addresses t target)
+    | None -> race ~sw ~held t target (addresses t target)
   in
   let flow, secure =
     match identity with
@@ -599,9 +601,12 @@ let connect ~sw ~held ~connect_timeout t target =
             | Tls_eio.Tls_failure (`Error (`AuthenticationFailure why)) ->
                 cannot_send `Certificate "%s: %s" target.host
                   (certificate_error_to_string why)
-            | Eio.Io _ | End_of_file | Tls_eio.Tls_alert _
-            | Tls_eio.Tls_failure _ ->
-                cannot_send `Tls "%s" (Printexc.to_string ex)
+            | End_of_file ->
+                cannot_send `Tls
+                  "%s: the connection ended during the TLS handshake"
+                  target.host
+            | Eio.Io _ | Tls_eio.Tls_alert _ | Tls_eio.Tls_failure _ ->
+                cannot_send `Tls "%s: %s" target.host (Io_error.to_string ex)
             | _ -> raise ex))
   in
   let tls_reads : Filled.t option =
@@ -621,7 +626,11 @@ let connect ~sw ~held ~connect_timeout t target =
     flow;
     secure;
     tls_reads;
-    reader = Eio.Buf_read.of_flow source ~max_size:max_head;
+    (* All of it from the start: every read costs a system call and a yield,
+       and at [of_flow]'s 4 KiB a long body over plain HTTP took eight times
+       the processor time. *)
+    reader =
+      Eio.Buf_read.of_flow source ~initial_size:max_head ~max_size:max_head;
     stop_watch = None;
     closed = false;
   }
@@ -770,7 +779,7 @@ let send_request t c meth target ~headers ~body =
         Option.iter (Eio.Buf_write.string oc) body)
   with
   | () -> ()
-  | exception (Eio.Io _ as ex) -> raise (Write_failed (Printexc.to_string ex))
+  | exception (Eio.Io _ as ex) -> raise (Write_failed (Io_error.to_string ex))
 
 (* Every 1xx before the final head is dropped (RFC 9110 §15.2), but a 101
    where the request asked to switch is the answer. Ending before a byte is
@@ -1135,7 +1144,7 @@ let error_of_exn = function
       Some
         (`Lost (`Closed, "the server closed the connection without answering"))
   | (Eio.Io _ | End_of_file) as ex ->
-      Some (`Lost (`Closed, Printexc.to_string ex))
+      Some (`Lost (`Closed, Io_error.to_string ex))
   | (Tls_eio.Tls_alert _ | Tls_eio.Tls_failure _) as ex ->
       Some (`Lost (`Tls, Printexc.to_string ex))
   | _ -> None

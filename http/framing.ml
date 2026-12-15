@@ -120,7 +120,7 @@ let read_or_break r f =
       malformed "a chunk-size line longer than the buffer"
   | exception Failure _ -> malformed "a chunk not followed by CRLF"
   | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
-  | exception ex -> raise (Broken (Cut (Printexc.to_string ex)))
+  | exception ex -> raise (Broken (Cut (Io_error.to_string ex)))
 
 (* CRLF only, where RFC 9112 §7.1 gives no leniency -- a chunk-size line, a
    chunk's end, a trailer line: a reader that took a bare LF here would find

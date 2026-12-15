@@ -3829,6 +3829,20 @@ let test_a_connection_failing_under_a_head_is_a_value () =
     "a response, after its status line" "cut short"
     (response [ "HTTP/1.1 200 OK\r\n" ])
 
+(* Under a body it is told in words, not as Eio prints its exceptions. *)
+let test_a_connection_failing_under_a_body_is_told_in_words () =
+  let reset = Eio.Net.err (Connection_reset Reset_by_the_test) in
+  let body =
+    Framing.reader (Framing.Fixed 9) ~max_trailer:max_head
+      (Eio.Buf_read.of_flow ~max_size:max_head (source ~ends:reset [ "abc" ]))
+  in
+  Alcotest.(check string)
+    "the reset" "the connection was reset"
+    (match Framing.read body ~max:max_body ~reserve:(fun _ -> true) with
+    | Error (`Cut words) -> words
+    | Error (`Unreadable _ | `Too_large | `Over_budget) -> "another failure"
+    | Ok _ -> "read")
+
 (* What a printer writes, its parser reads back as itself: a value that is
    no token is quoted, its quote and backslash escaped. *)
 let test_a_printed_media_type_reads_back () =
@@ -4914,6 +4928,9 @@ let () =
             test_an_http_1_0_stream_in_process;
           Alcotest.test_case "a connection failing under a head is a value"
             `Quick test_a_connection_failing_under_a_head_is_a_value;
+          Alcotest.test_case
+            "a connection failing under a body is told in words" `Quick
+            test_a_connection_failing_under_a_body_is_told_in_words;
         ] );
       ( "printers and parsers",
         List.map QCheck_alcotest.to_alcotest printers_and_parsers );
