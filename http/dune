@@ -12,6 +12,7 @@
  (private_modules frame grammar calendar context base64url)
  (libraries
   eio
+  eio.unix
   mtime
   ptime
   logs

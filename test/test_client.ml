@@ -463,6 +463,29 @@ let test_a_certificate_is_refused_in_a_line () =
     | Ok _ -> "answered"
     | Error e -> Spindle_client.error_to_string e)
 
+(* What a person is shown, never Eio's own words for its exceptions. *)
+let test_a_failure_to_connect_is_said_in_a_line () =
+  let says words url answering =
+    with_client [ host "a.test" answering ] @@ fun _ client ->
+    check_string words words
+      (match Spindle_client.call client `GET url with
+      | Ok _ -> "answered"
+      | Error e -> Spindle_client.error_to_string e)
+  in
+  let failed code = Raises (Eio_unix.Err.v code "connect" "") in
+  says "cannot reach a.test: connection refused" "http://a.test/" Refuses;
+  says "cannot reach a.test:8080: connection refused" "http://a.test:8080/"
+    (failed Unix.ECONNREFUSED);
+  says
+    ("cannot reach a.test: " ^ Unix.error_message Unix.EHOSTUNREACH)
+    "http://a.test/" (failed Unix.EHOSTUNREACH);
+  says
+    ("cannot reach a.test: " ^ Unix.error_message Unix.EAFNOSUPPORT)
+    "http://a.test/"
+    (Raises (Unix.Unix_error (Unix.EAFNOSUPPORT, "socket", "")));
+  says "a.test: the connection ended during the TLS handshake" "https://a.test/"
+    (Holds (fun flow -> Eio.Flow.shutdown flow `Send))
+
 (* A call's failure, a statement's and a socket's, under one [let*]: it
    compiles only while every Hypha library gives them one shape. *)
 type any =
@@ -1523,6 +1546,28 @@ let test_a_stream_has_a_limit_on_the_whole () =
     (listen ~total_timeout:Mtime.Span.(60 * s) ());
   check "and alone" (ms 20_000) (listen ())
 
+(* Each piece costs a system call, a yield and a timeout, so a body already
+   there is not handed over a page at a time. *)
+let test_a_long_body_comes_in_long_pieces () =
+  let body = String.make 1_000_000 'x' in
+  with_client [ host "a.test" (Says (fun _ -> reply 200 body)) ]
+  @@ fun _ client ->
+  let rec pieces b read =
+    match Spindle_client.Body.read b with
+    | Ok `End -> Ok (List.rev read)
+    | Ok (`Data s) -> pieces b (String.length s :: read)
+    | Error e -> Error e
+  in
+  match
+    Result.join
+      (Spindle_client.stream client `GET "http://a.test/" (fun r ->
+           pieces r.body []))
+  with
+  | Error e -> Alcotest.fail (Spindle_client.error_to_string e)
+  | Ok read ->
+      check_int "all of it" (String.length body) (List.fold_left ( + ) 0 read);
+      check_bool "in tens of pieces, not hundreds" true (List.length read < 100)
+
 let test_a_limit_on_the_whole_covers_the_head () =
   with_client [ host "a.test" Never ] @@ fun net client ->
   let got, took =
@@ -1542,6 +1587,8 @@ let () =
           case "each failure has its reason" test_each_failure_has_its_reason;
           case "a certificate is refused in a line"
             test_a_certificate_is_refused_in_a_line;
+          case "a failure to connect is said in a line"
+            test_a_failure_to_connect_is_said_in_a_line;
           case "one handler meets every library's failures"
             test_one_handler_meets_every_library's_failures;
         ] );
@@ -1601,5 +1648,7 @@ let () =
           case "a stream has a limit on the whole"
             test_a_stream_has_a_limit_on_the_whole;
           case "which covers the head" test_a_limit_on_the_whole_covers_the_head;
+          case "a long body comes in long pieces"
+            test_a_long_body_comes_in_long_pieces;
         ] );
     ]

@@ -167,7 +167,7 @@ let flush_bounded t () =
   with
   | flushed -> flushed
   | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
-  | exception ex -> Error (Lost (`Closed, Printexc.to_string ex))
+  | exception ex -> Error (Lost (`Closed, Io_error.to_string ex))
 
 let write t opcode payload =
   let is_data =
@@ -444,7 +444,7 @@ let read_frames t ~side ~max_message ~heard reader =
   | exception (End_of_file | Eio.Io _) ->
       Lost (`Closed, "the connection ended without a close")
   | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
-  | exception ex -> Lost (`Closed, Printexc.to_string ex)
+  | exception ex -> Lost (`Closed, Io_error.to_string ex)
 
 (* Pings after [keep_alive] without a byte of a frame, and gives up at
    twice that. A peer still sending a large message slowly is heard, and
