@@ -469,7 +469,7 @@ let test_a_statement_is_a_span () =
       let spans = ref [] in
       let env = fst (Db_target.io ()) in
       let trace =
-        Spindle.Trace.exporter ~clock:(Eio.Stdenv.clock env)
+        Spindle.Trace.exporter ~now:Ptime_clock.now
           ~mono_clock:(Eio.Stdenv.mono_clock env) (fun sp ->
             spans := sp :: !spans)
       in

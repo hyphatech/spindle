@@ -127,7 +127,7 @@ val serve :
   ?check_origin:bool ->
   ?trusted_origins:string list ->
   ?trailing_slash:App.trailing_slash ->
-  ?read_clock:(unit -> Ptime.t) ->
+  ?now:(unit -> Ptime.t) ->
   ?limits:Server.Limits.t ->
   ?trusted_proxies:string list ->
   ?proxy_header:Server.proxy_header ->
@@ -156,12 +156,12 @@ val serve :
     ]}
 
     Each argument is {!App.make}'s, {!App.start}'s or {!Server.run}'s, of the
-    same name and default, and these are its own: [port] is [8080]; [read_clock]
-    reads [env]'s clock ({!of_clock}), and its limits ({!Rate}) are timed on
-    [env]'s monotonic clock; [stop] is {!Server.stop_on_signals}, so SIGTERM and
-    SIGINT stop it cleanly, and a program that wants no handler passes a promise
-    of its own; and [ready] prints the address it listens on to stdout. It opens
-    a switch of its own for its own fibres, and leaves [Eio_main.run] to the
+    same name and default, and these are its own: [port] is [8080]; [now] reads
+    [env]'s clock ({!of_clock}), and its limits ({!Rate}) are timed on [env]'s
+    monotonic clock; [stop] is {!Server.stop_on_signals}, so SIGTERM and SIGINT
+    stop it cleanly, and a program that wants no handler passes a promise of its
+    own; and [ready] prints the address it listens on to stdout. It opens a
+    switch of its own for its own fibres, and leaves [Eio_main.run] to the
     program, which is where anything the routes need -- a pool, a client -- is
     made first, and handed over as [resources] ({!Dep.of_resource}), and where
     the secret its signed and encrypted cookies are sealed under is read, and
@@ -185,10 +185,10 @@ val serve :
 *)
 
 val of_clock : _ Eio.Time.clock -> Ptime.t
-(** The clock's time now, {!Spindle_http.Instant.of_clock}: what [read_clock]
-    reads, [fun () -> Spindle.of_clock (Eio.Stdenv.clock env)]. A clock reads a
-    time within the years 0000 to 9999, and one that does not is read as the
-    nearest instant in them. *)
+(** The clock's time now, {!Spindle_http.Instant.of_clock}: what [now] reads,
+    [fun () -> Spindle.of_clock (Eio.Stdenv.clock env)]. A clock reads a time
+    within the years 0000 to 9999, and one that does not is read as the nearest
+    instant in them. *)
 
 val until : now:Ptime.t -> Ptime.t -> Mtime.Span.t
 (** [until ~now deadline]: how long from [now] until [deadline], rounded up to

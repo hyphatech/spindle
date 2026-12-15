@@ -387,16 +387,11 @@ module Response = struct
 
   (* HTTP-version SP 3DIGIT SP [reason] (RFC 9112 §4). A missing space after
      the code is read rather than refused: a client ignores the reason. *)
-  let parse_status_line ~icy l =
+  let parse_status_line l =
     match String.index_opt l ' ' with
     | None -> refuse_bad_request "a status line with no code"
     | Some i ->
-        let version =
-          match String.sub l 0 i with
-          (* SHOUTcast's, from before it spoke HTTP. *)
-          | "ICY" when icy -> Http_1_0
-          | v -> version_of_string v
-        in
+        let version = version_of_string (String.sub l 0 i) in
         let rest = String.sub l (i + 1) (String.length l - i - 1) in
         let code, reason =
           if String.length rest = 3 then (rest, "")
@@ -418,11 +413,11 @@ module Response = struct
             refuse_bad_request "a control character in the reason"
           else (version, Status.of_int n, reason)
 
-  let read ?(icy = false) ~max ic =
+  let read ~max ic =
     match
       read_head ~max
         ~start_too_long:(`Bad_request, "a status line past the limit")
-        ~skip_blank_lines:false ~unfold:true ic (parse_status_line ~icy)
+        ~skip_blank_lines:false ~unfold:true ic parse_status_line
     with
     | No_head -> Error Closed
     | Cut -> Error Cut

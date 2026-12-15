@@ -55,6 +55,30 @@ type connection = {
 type lookup =
   string -> port:int -> (Eio.Net.Sockaddr.stream list, string) result
 
+(* [net]'s own cannot be cancelled on every backend, so one fiber on the
+   client's switch takes lookups from any domain and runs each in a daemon:
+   a call abandons its wait, and the lookup ends in the background. *)
+let net_lookup ~sw net =
+  let asked = Eio.Stream.create max_int in
+  let look_up host ~port =
+    match Eio.Net.getaddrinfo_stream net host ~service:(string_of_int port) with
+    | addresses -> Ok addresses
+    | exception (Eio.Io _ as ex) -> Error (Printexc.to_string ex)
+  in
+  Eio.Fiber.fork_daemon ~sw (fun () ->
+      let rec serve () =
+        let host, port, answer = Eio.Stream.take asked in
+        Eio.Fiber.fork_daemon ~sw (fun () ->
+            Eio.Promise.resolve answer (look_up host ~port);
+            `Stop_daemon);
+        serve ()
+      in
+      serve ());
+  fun host ~port ->
+    let found, answer = Eio.Promise.create () in
+    Eio.Stream.add asked (host, port, answer);
+    Eio.Promise.await found
+
 (* In a thread of its own that nothing waits for: no system cancels a
    lookup, and Eio's own holds its switch open until the resolver gives up,
    so a program closing its client would wait out a dead network. *)
@@ -115,10 +139,15 @@ type 'body response = {
 type reason = Spindle_http.Failure.reason
 
 type error =
-  [ `Unsent of reason * string | `Lost of reason * string | `Redirect of string ]
+  [ `Unsent of reason * string
+  | `Lost of reason * string
+  | `Unwritable of string
+  | `Too_large of string
+  | `Redirect of string ]
 
 let error_to_string : [< error ] -> string = function
-  | `Unsent (_, m) | `Lost (_, m) | `Redirect m -> m
+  | `Unsent (_, m) | `Lost (_, m) | `Too_large m | `Redirect m -> m
+  | `Unwritable m -> "could not be written: " ^ m
 
 (* Open where it is answered, so a caller's own failures join it under one
    [let*]; inside, a failure is exactly one of these. *)
@@ -134,47 +163,13 @@ let timed_out span =
 (* Four times what the server allows a request's head. *)
 let max_head = 65_536
 
-(* Where Haiku keeps them, and only Haiku: ca-certs knows no Haiku. *)
-let haiku_certificates = "/boot/system/data/ssl/CARootCertificates.pem"
-
-let haiku_authenticator () =
-  match In_channel.with_open_bin haiku_certificates In_channel.input_all with
-  | exception Sys_error _ -> None
-  | pem -> (
-      (* As Ca_certs does: one it cannot read is no reason to trust none. *)
-      match
-        X509.Certificate.fold_decode_pem_multiple
-          (fun anchors -> function
-            | Ok anchor -> anchor :: anchors | Error (`Msg _) -> anchors)
-          [] pem
-      with
-      | [] -> None
-      | anchors ->
-          let now () =
-            (Some (Ptime_clock.now ())
-            [@litany.allow
-              "restricted-dependency: a certificate is checked by the time, \
-               which Ca_certs reads the same way for every other system's \
-               store"])
-          in
-          Some (X509.Authenticator.chain_of_trust ~time:now anchors))
-
-let system_authenticator () =
-  match Ca_certs.authenticator () with
-  | Ok a -> Ok a
-  | Error (`Msg m) -> (
-      match haiku_authenticator () with
-      | Some a ->
-          if not (String.starts_with ~prefix:"ca-certs: unknown system" m) then
-            L.warn (fun l -> l "%s; using %s" m haiku_certificates);
-          Ok a
-      | None -> Error (`Msg m))
-
 let tls ~authenticator =
   (* TLS needs a seeded generator and says so only at run time. Idempotent. *)
   Mirage_crypto_rng_unix.use_default ();
   match
-    match authenticator with Some a -> Ok a | None -> system_authenticator ()
+    match authenticator with
+    | Some a -> Ok a
+    | None -> Ca_certs.authenticator ()
   with
   | Error (`Msg m) -> Error ("no usable certificate store: " ^ m)
   | Ok authenticator -> (
@@ -187,6 +182,10 @@ let tls ~authenticator =
 exception Cannot_send of reason * string
 exception Failed of reason * string
 
+(* A request that is none, and an answer past its limit. *)
+exception Cannot_write of string
+exception Over_limit of string
+
 (* A redirect that is not followed. *)
 exception Not_followed of string
 
@@ -194,16 +193,19 @@ let cannot_send reason fmt =
   Printf.ksprintf (fun m -> raise (Cannot_send (reason, m))) fmt
 
 let fail reason fmt = Printf.ksprintf (fun m -> raise (Failed (reason, m))) fmt
+let cannot_write fmt = Printf.ksprintf (fun m -> raise (Cannot_write m)) fmt
+let over_limit fmt = Printf.ksprintf (fun m -> raise (Over_limit m)) fmt
 let not_followed fmt = Printf.ksprintf (fun m -> raise (Not_followed m)) fmt
 
 let create ~sw ~net ~mono_clock:clock ?(timeout = Mtime.Span.(30 * s))
-    ?connect_timeout ?(redirects = 10) ?user_agent ?(lookup = system_lookup)
+    ?connect_timeout ?(redirects = 10) ?user_agent ?lookup
     ?(max_body = 16_777_216) ?(per_host = 4)
     ?(idle_timeout = Mtime.Span.(15 * s)) ?authenticator () =
   {
     sw;
     net :> [ `Generic ] Eio.Net.ty Eio.Resource.t;
-    lookup;
+    lookup =
+      (match lookup with Some lookup -> lookup | None -> net_lookup ~sw net);
     tls = tls ~authenticator;
     clock :> Eio.Time.Mono.ty Eio.Resource.t;
     timeout;
@@ -219,13 +221,14 @@ let create ~sw ~net ~mono_clock:clock ?(timeout = Mtime.Span.(30 * s))
 
 (* A connection is held by a daemon, so nothing idle holds the switch open;
    ending it closes what was kept. *)
-let run ?timeout ?connect_timeout ?redirects ?user_agent ?lookup ?max_body
-    ?per_host ?idle_timeout ?authenticator env f =
+let run ?timeout ?connect_timeout ?redirects ?user_agent
+    ?(lookup = system_lookup) ?max_body ?per_host ?idle_timeout ?authenticator
+    env f =
   Eio.Switch.run @@ fun sw ->
   f
     (create ~sw ~net:(Eio.Stdenv.net env)
        ~mono_clock:(Eio.Stdenv.mono_clock env)
-       ?timeout ?connect_timeout ?redirects ?user_agent ?lookup ?max_body
+       ?timeout ?connect_timeout ?redirects ?user_agent ~lookup ?max_body
        ?per_host ?idle_timeout ?authenticator ())
 
 let idle_connections t = Domain.DLS.get t.idle
@@ -762,11 +765,8 @@ let send_request t c meth target ~headers ~body =
     Eio.Buf_write.with_flow c.flow (fun oc ->
         (match Write.request_head oc meth ~target:target.path fields with
         | Ok () -> ()
-        | Error (`Field name) ->
-            cannot_send `Request "a request field that cannot be written: %s"
-              name
-        | Error `Target ->
-            cannot_send `Request "a request target that cannot be written");
+        | Error (`Field name) -> cannot_write "the request field %s" name
+        | Error `Target -> cannot_write "the request target");
         Option.iter (Eio.Buf_write.string oc) body)
   with
   | () -> ()
@@ -775,8 +775,8 @@ let send_request t c meth target ~headers ~body =
 (* Every 1xx before the final head is dropped (RFC 9110 §15.2), but a 101
    where the request asked to switch is the answer. Ending before a byte is
    [Closed_unanswered], after which a request may be sent again. *)
-let rec read_final_head ?(switching = false) ?(icy = false) c ~first =
-  match Head.Response.read ~icy ~max:max_head c.reader with
+let rec read_final_head ?(switching = false) c ~first =
+  match Head.Response.read ~max:max_head c.reader with
   | Error Head.Response.Closed when first -> raise Closed_unanswered
   | Error (Head.Response.Closed | Head.Response.Cut) ->
       fail `Closed "the server closed the connection mid-answer"
@@ -784,7 +784,7 @@ let rec read_final_head ?(switching = false) ?(icy = false) c ~first =
       fail `Unreadable "a response that could not be read: %s" m
   | Ok head when switching && Status.to_int head.status = 101 -> head
   | Ok head when Status.to_int head.status < 200 ->
-      read_final_head ~switching ~icy c ~first:false
+      read_final_head ~switching c ~first:false
   | Ok head -> head
 
 (* Keep-Alive's elements are [token [ "=" ( token / quoted-string ) ]], as
@@ -852,10 +852,10 @@ let rec next_piece ~max reader decoder =
   let raw () =
     match Framing.read_some reader ~max ~reserve:(fun _ -> true) with
     | Ok piece -> piece
-    | Error `Too_large -> fail `Too_large "a response longer than %d bytes" max
+    | Error `Too_large -> over_limit "a response longer than %d bytes" max
     | Error (`Cut m) -> fail `Closed "a response cut short: %s" m
     | Error (`Unreadable m) -> fail `Unreadable "a response cut short: %s" m
-    | Error `Over_budget -> fail `Too_large "a response that could not be held"
+    | Error `Over_budget -> over_limit "a response that could not be held"
   in
   match decoder with
   | None -> raw ()
@@ -880,8 +880,7 @@ let read_whole ~max reader decoder =
     | `End -> String.concat "" (List.rev pieces)
     | `Data piece ->
         let length = length + String.length piece in
-        if length > max then
-          fail `Too_large "a response longer than %d bytes" max
+        if length > max then over_limit "a response longer than %d bytes" max
         else collect (piece :: pieces) length
   in
   collect [] 0
@@ -900,7 +899,7 @@ let check_fields ?(also = []) headers =
       headers
   with
   | Some (n, _) ->
-      cannot_send `Request "a request field the client writes itself: %s" n
+      cannot_write "the request field %s, which the client writes itself" n
   | None -> ()
 
 (* One request of a call, which a redirect follows with another. *)
@@ -916,7 +915,6 @@ type asked = {
   connect_limit : Mtime.Span.t option;
   follow : int;
   cookies : Cookies.t option;
-  icy : bool;
 }
 
 (* RFC 6265 §5.4 has one [Cookie] field, so a caller's own is joined. *)
@@ -963,7 +961,7 @@ let open_answer ~sw ~held t asked request ~reused =
     reused := was_kept;
     match
       send_request t c meth target ~headers ~body;
-      read_final_head ~icy:asked.icy c ~first:true
+      read_final_head c ~first:true
     with
     | head -> (c, head)
     | exception Write_failed _ when was_kept ->
@@ -1056,6 +1054,8 @@ let follow ~sw ~held t asked request ~reused =
       | opened -> opened
       | exception Cannot_send (reason, m) when not first ->
           raise (Failed (reason, m))
+      | exception Cannot_write m when not first ->
+          not_followed "a redirect whose request could not be written: %s" m
       | exception Write_failed m when not first ->
           raise (Failed (`Closed, "the request could not be written: " ^ m))
     in
@@ -1099,7 +1099,7 @@ let first_request ~headers ~body ~decompress meth url =
   in
   ({ meth; target = target_of url; headers; body }, decompress)
 
-let asked t ~connect_timeout ~redirects ~cookies ~icy =
+let asked t ~connect_timeout ~redirects ~cookies =
   {
     connect_limit =
       (match connect_timeout with
@@ -1107,7 +1107,6 @@ let asked t ~connect_timeout ~redirects ~cookies ~icy =
       | None -> t.connect_timeout);
     follow = Option.value redirects ~default:t.redirects;
     cookies;
-    icy;
   }
 
 (* The body's reader and its decoder, and the fields the caller is shown. *)
@@ -1128,6 +1127,7 @@ let open_body ~decompress request c head =
 
 let error_of_exn = function
   | Cannot_send (reason, m) -> Some (`Unsent (reason, m))
+  | Cannot_write m -> Some (`Unwritable m)
   | Write_failed m ->
       Some (`Unsent (`Closed, "the request could not be written: " ^ m))
   | Failed (reason, m) -> Some (`Lost (reason, m))
@@ -1141,6 +1141,7 @@ let error_of_exn = function
   | _ -> None
 
 let call_error_of_exn = function
+  | Over_limit m -> Some (`Too_large m)
   | Not_followed m -> Some (`Redirect m)
   | ex -> error_of_exn ex
 
@@ -1177,12 +1178,14 @@ let within_client_span meth uri f =
       and failed : error -> unit = function
         | `Unsent _ -> Trace.fail span "unsent"
         | `Lost _ -> Trace.fail span "lost"
+        | `Unwritable _ -> Trace.fail span "unwritable"
+        | `Too_large _ -> Trace.fail span "too_large"
         | `Redirect _ -> Trace.fail span "redirect"
       in
       f ~answered ~failed)
 
 let call t ?timeout ?connect_timeout ?redirects ?(decompress = false) ?cookies
-    ?(icy = false) ?(headers = []) ?body meth url =
+    ?(headers = []) ?body meth url =
   let uri = Uri.of_string url in
   within_client_span meth uri @@ fun ~answered ~failed ->
   let deadline = Option.value timeout ~default:t.timeout in
@@ -1198,7 +1201,7 @@ let call t ?timeout ?connect_timeout ?redirects ?(decompress = false) ?cookies
           in
           let request, c, head =
             follow ~sw ~held t
-              (asked t ~connect_timeout ~redirects ~cookies ~icy)
+              (asked t ~connect_timeout ~redirects ~cookies)
               request ~reused
           in
           let framing, reader, decoder, shown =
@@ -1306,8 +1309,7 @@ exception Head_late of Mtime.Span.t
 
 (* The span includes the reading: a stream's length is its cost. *)
 let stream t ?timeout ?connect_timeout ?read_timeout ?total_timeout ?redirects
-    ?(decompress = false) ?cookies ?(icy = false) ?(headers = []) ?body meth url
-    f =
+    ?(decompress = false) ?cookies ?(headers = []) ?body meth url f =
   let uri = Uri.of_string url in
   opened
   @@ within_client_span meth uri
@@ -1339,7 +1341,7 @@ let stream t ?timeout ?connect_timeout ?read_timeout ?total_timeout ?redirects
           in
           let request, c, head =
             follow ~sw ~held t
-              (asked t ~connect_timeout ~redirects ~cookies ~icy)
+              (asked t ~connect_timeout ~redirects ~cookies)
               request ~reused:(ref false)
           in
           (request, c, head, open_body ~decompress request c head))
@@ -1424,10 +1426,9 @@ let events t ?timeout ?read_timeout ?(headers = []) ?last_event_id url on_event
                  Buffer.add_string b s;
                  if Buffer.length b > t.max_body then
                    Error
-                     (`Lost
-                        ( `Too_large,
-                          Printf.sprintf "a response longer than %d bytes"
-                            t.max_body ))
+                     (`Too_large
+                        (Printf.sprintf "a response longer than %d bytes"
+                           t.max_body))
                  else whole ()
              | Ok `End ->
                  Ok
@@ -1462,7 +1463,7 @@ let events t ?timeout ?read_timeout ?(headers = []) ?last_event_id url on_event
                  in
                  match Spindle_http.Event_stream.feed r s with
                  | Ok events -> each events
-                 | Error m -> Error (`Lost (`Too_large, m)))
+                 | Error m -> Error (`Too_large m))
            in
            next ()))
 
@@ -1876,7 +1877,7 @@ module Otlp = struct
         if List.length spans = batch_size then
           send_waiting client q ~url ~headers ~service
 
-  let run (type a) ?ratio ?(headers = []) ~clock ~endpoint ~service client
+  let run (type a) ?ratio ?(headers = []) ~now ~endpoint ~service client
       (f : Trace.exporter -> a) : a =
     let url =
       (if String.ends_with ~suffix:"/" endpoint then
@@ -1894,7 +1895,7 @@ module Otlp = struct
       }
     in
     let exporter =
-      Trace.exporter ?ratio ~clock ~mono_clock:client.clock (push q)
+      Trace.exporter ?ratio ~now ~mono_clock:client.clock (push q)
     in
     (* One sender, so nothing is cancelled mid-post. Forked outside any
        request, so its own calls are in no trace and record no spans. *)
@@ -2119,7 +2120,7 @@ module Oauth = struct
   let default_wait = Mtime.Span.(5 * min)
 
   let create ?(registered = []) ?metadata_document ?(store = in_memory ())
-      ?(wait = default_wait) ~clock ~authorize client =
+      ?(wait = default_wait) ~now ~authorize client =
     (match metadata_document with
     | Some url
       when not
@@ -2129,15 +2130,7 @@ module Oauth = struct
           (Printf.sprintf
              "Spindle_client.Oauth.create: %S is no https URL with a path" url)
     | _ -> ());
-    {
-      client;
-      registered;
-      metadata_document;
-      store;
-      wait;
-      now = (fun () -> Spindle_http.Instant.of_clock clock);
-      authorize;
-    }
+    { client; registered; metadata_document; store; wait; now; authorize }
 
   let oauth_error why = Error (`Oauth why)
   let lift r = Result.map_error (fun why -> `Oauth why) r

@@ -31,18 +31,18 @@ val make :
   ?version:Spindle_http.Version.t ->
   ?host:string ->
   ?headers:(string * string) list ->
-  read_clock:(unit -> Ptime.t) ->
+  now:(unit -> Ptime.t) ->
   Spindle_http.Meth.t ->
   string ->
   t
 (** [make meth target] for a server adapter or a test. [target] is the path and
     query string as they arrived. Header names are matched without regard to
-    case. [read_clock] reads the application's clock, which {!now} answers.
-    [client_ip] defaults to [peer], and [id] to a fresh one. [proxied] says the
-    peer is a proxy the server was told to trust (false), and [proxy_header]
-    which header it writes ([X_forwarded_for]). [version] is the one the request
-    was sent in ([Http_1_1]), and [host] the host its head names (see
-    {!Spindle_http.Private.Head.Request.t}) -- its [Host] header, when not
+    case. [now] reads the application's clock, and {!val-now} answers what it
+    read. [client_ip] defaults to [peer], and [id] to a fresh one. [proxied]
+    says the peer is a proxy the server was told to trust (false), and
+    [proxy_header] which header it writes ([X_forwarded_for]). [version] is the
+    one the request was sent in ([Http_1_1]), and [host] the host its head names
+    (see {!Spindle_http.Private.Head.Request.t}) -- its [Host] header, when not
     given. *)
 
 val id : t -> string

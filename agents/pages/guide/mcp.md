@@ -301,11 +301,11 @@ let id = "0197"
 let uri = "haf://intents/" ^ id ^ "/journal"
 
 (* A line a second, each told to whoever watches the journal. *)
-let rec write ~clock journals changes n =
+let rec write ~mono_clock journals changes n =
   Journal.append journals id (Printf.sprintf {|{"event":"tick","n":%d}|} n);
   Spindle_mcp.Changes.updated changes uri;
-  Eio.Time.Mono.sleep_span clock Mtime.Span.(1 * s);
-  write ~clock journals changes (n + 1)
+  Eio.Time.Mono.sleep_span mono_clock Mtime.Span.(1 * s);
+  write ~mono_clock journals changes (n + 1)
 
 let () =
   Spindle.Log.setup ();
@@ -319,7 +319,7 @@ let () =
   (* A listen never ends on its own: a server that is stopping ends each,
      gracefully, so its client knows not to listen again. *)
   Eio.Fiber.first
-    (fun () -> write ~clock:(Eio.Stdenv.mono_clock env) journals changes 1)
+    (fun () -> write ~mono_clock:(Eio.Stdenv.mono_clock env) journals changes 1)
     (fun () ->
       Spindle.serve env
         ~resources:[ Spindle.Dep.resource Journal.journals journals ]

@@ -25,7 +25,7 @@ val make :
   ?version:Spindle_http.Version.t ->
   ?host:string ->
   ?headers:(string * string) list ->
-  read_clock:(unit -> Ptime.t) ->
+  now:(unit -> Ptime.t) ->
   Spindle_http.Meth.t ->
   string ->
   t

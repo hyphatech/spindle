@@ -222,8 +222,8 @@ let until = Spindle_http.Instant.until
    the program ends before it listens, saying why. *)
 let serve ?(port = 8080) ?host ?domains ?resources ?middleware ?refuses
     ?not_found ?cors ?compress ?check_origin ?trusted_origins ?trailing_slash
-    ?read_clock ?limits ?trusted_proxies ?proxy_header ?stop ?on_stop ?ready
-    ?trace ?metrics ?keys env routes =
+    ?now ?limits ?trusted_proxies ?proxy_header ?stop ?on_stop ?ready ?trace
+    ?metrics ?keys env routes =
   let app =
     match
       App.make ?middleware ?refuses ?not_found ?cors ?compress ?check_origin
@@ -258,8 +258,8 @@ let serve ?(port = 8080) ?host ?domains ?resources ?middleware ?refuses
     | Error m -> stop_because ("cannot start: " ^ m)
   in
   Eio.Switch.run @@ fun sw ->
-  let read_clock =
-    match read_clock with
+  let now =
+    match now with
     | Some read -> read
     | None -> fun () -> of_clock (Eio.Stdenv.clock env)
   in
@@ -282,7 +282,7 @@ let serve ?(port = 8080) ?host ?domains ?resources ?middleware ?refuses
   match
     Server.run ~sw ~net:(Eio.Stdenv.net env)
       ~mono_clock:(Eio.Stdenv.mono_clock env)
-      ~read_clock
+      ~now
       ~domain_mgr:(Eio.Stdenv.domain_mgr env)
       ?domains ~port ?host ?limits ?trusted_proxies ?proxy_header ~stop ?on_stop
       ~ready ?trace ?metrics instance

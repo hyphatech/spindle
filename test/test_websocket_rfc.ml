@@ -778,7 +778,7 @@ let check_handshake (r : handshake_row) delivery =
         ~mono_clock:(Eio.Stdenv.mono_clock env)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         [ listening ] app;
       `Stop_daemon);
   let flow = connect ~sw in

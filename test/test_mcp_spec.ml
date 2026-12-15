@@ -1369,7 +1369,7 @@ let over_a_socket ?elicit
         ~mono_clock:(Eio.Stdenv.mono_clock env)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~limits:(Spindle.Server.Limits.make ~drain:Mtime.Span.(100 * ms) ())
         [ socket ]
         (Spindle.Test.app

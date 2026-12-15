@@ -33,8 +33,7 @@ http/       spindle-http: HTTP as both ends speak it -- heads, bodies,
             fields, dates, structured fields, multipart, the wire
 core/       spindle: routes, dependencies, answers, refusals, cookies,
             logging, streams, WebSockets, the routes described as OpenAPI
-client/     spindle-client: calling another server, on http/ alone: its
-            redirects, cookies and compressed answers
+client/     spindle-client: calling another server, on http/ alone
 postgres/   spindle-postgres: a server's Postgres, over rowtype's backend,
             and its sessions table's migration
 sqlite/     spindle-sqlite: a server's SQLite, over rowtype's backend, and
@@ -143,9 +142,7 @@ out you broke it, as it is true today. Cite one by its bold phrase.
   framework a program's `main` hands the process to, and a library under
   it does none of this. Symptom: `make lint`'s litany reports
   `restricted-dependency` for a signal, `Logs`, a clock or `at_exit`
-  anywhere but `core/server.ml` and `core/log.ml`, and for a clock
-  `client/spindle_client.ml`, which reads the time a certificate is checked
-  by where the store is Haiku's, as `Ca_certs` does for every other system's.
+  anywhere but `core/server.ml` and `core/log.ml`.
 - **Spindle reads and writes HTTP itself, names no driver, and its client
   installs and links no framework.** No library links another HTTP
   implementation or names one; `spindle-postgres` and `spindle-sqlite`
@@ -307,31 +304,21 @@ out you broke it, as it is true today. Cite one by its bold phrase.
   send -- as a reply written after a close was, until a row asked.
 - **A redirect takes no credential to another origin.** The caller's
   `Authorization` and `Cookie` go no further than the scheme, host and port
-  they were given for, to the end of the chain, and a redirect goes to no Unix
-  socket and never from `https` to `http`, because a server chooses where a
-  redirect goes. What Spindle calls itself -- `Oauth`, `Otlp`,
-  `spindle-mcp-client` -- follows none. Test: `test_client` reads every field
-  each host was sent.
+  they were given for, and no redirect leads from `https` to `http` or to a
+  Unix socket, because a server chooses where a redirect goes. Test:
+  `test_client` reads every field each host was sent.
 - **A redirect rule is a row, and so is a cookie rule.** A requirement of RFC
   9110 §15.4, RFC 3986 §5 or RFC 6265 §5 that the client meets has a row in
   `test_client`, named by its section. Symptom: a cookie sent to a host that
   no row of ours happened to call.
-- **The client waits for nothing it has given up.** A name is looked up in a
-  system thread whose answer is a promise, since no system cancels a lookup
-  and Eio's own holds its switch until the resolver answers; and a connection
-  is closed as its call ends, however it ends. Test: `test_client` cancels a
-  call in each wait it can be in, counts the sockets left, and closes the
-  client in that instant.
-- **The words for a failure have one shape in every Hypha library.**
-  `Spindle_http.Failure.reason`, rowtype's and postgres-eio's are one type
-  written out in each, so it changes in all three together, or a handler that
-  uses two of them does not compile. Test: `test_client` joins a call's, a
-  statement's and a socket's error under one `let*`.
-- **decompress is given a byte at a time, and its gzip is not used.** Given
-  more, its inflate reads ahead by two bytes and gives back one, so one
-  stream in seventeen seems to end a byte late; and its gzip reader misreads
-  two fields of the header. `client/inflate.ml` reads both containers itself.
-  Test: `test_client`'s streams, whole and bytewise, fail their checksums.
+- **The client waits for nothing it has given up.** A call cancelled, or past
+  its deadline, returns at once and leaves no socket open, whatever it was
+  waiting for, because its caller has moved on. Test: `test_client` cancels a call in each wait it can be in
+  and counts the sockets left.
+- **A failure's reason is one type in every Hypha library**, so that one
+  `let*` runs over a call, a statement and a socket: it changes in all of
+  them together. Test: `test_client` joins the three, and does not compile
+  once one differs.
 - **An access rule is a row.** A requirement of OWASP ASVS 5.0's V8,
   Authorization, that Spindle meets has a row in `test_access`, named by its
   number, and each row is seen failing when the check it guards is broken.

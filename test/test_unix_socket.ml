@@ -40,7 +40,7 @@ let serve ~sw env socket routes =
         ~mono_clock:(Eio.Stdenv.mono_clock env)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         [ socket ] routes;
       `Stop_daemon)
 

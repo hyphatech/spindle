@@ -75,7 +75,7 @@ let serve ~sw env ?(domains = 4) ?max_body ?max_header_bytes ?discard_limit
         ~mono_clock:(Eio.Stdenv.mono_clock env)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~limits:
           (Spindle.Server.Limits.make ?max_body ?max_header_bytes ?discard_limit
              ?body_budget ?handler_timeout ?drain ())

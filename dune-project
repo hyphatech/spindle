@@ -280,9 +280,9 @@
   (spindle
    (= :version))
   (rowtype
-   (and (>= 0.11.0) (< 0.12.0)))
+   (and (>= 0.12.0) (< 0.13.0)))
   (rowtype-postgres
-   (and (>= 0.11.0) (< 0.12.0)))
+   (and (>= 0.12.0) (< 0.13.0)))
   (ptime
    (>= 1.2.0))
   (mtime
@@ -395,9 +395,9 @@
   (spindle
    (= :version))
   (rowtype
-   (and (>= 0.11.0) (< 0.12.0)))
+   (and (>= 0.12.0) (< 0.13.0)))
   (rowtype-sqlite
-   (and (>= 0.11.0) (< 0.12.0)))
+   (and (>= 0.12.0) (< 0.13.0)))
   (ptime
    (>= 1.2.0))
   (mtime

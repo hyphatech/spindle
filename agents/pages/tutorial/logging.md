@@ -137,7 +137,7 @@ exporter:
 
 ```ocaml
 Spindle_client.run env @@ fun client ->
-Spindle_client.Otlp.run ~clock:(Eio.Stdenv.clock env)
+Spindle_client.Otlp.run ~now:Ptime_clock.now
   ~endpoint:"http://collector:4318" ~service:"shop" client
 @@ fun trace -> Spindle.serve env ~trace routes
 ```

@@ -27,7 +27,7 @@ type t = {
   client_ip : string;
   proxied : bool;
   proxy_header : proxy_header;
-  read_clock : unit -> Ptime.t;
+  now : unit -> Ptime.t;
   matched : matched option;  (** set once the route table has chosen *)
   client_gone : unit Eio.Promise.t * unit Eio.Promise.u;
       (** resolved by the server once the exchange is over, or sooner where it
@@ -59,7 +59,7 @@ let query_of target =
 
 let make ?id ?(peer = "") ?client_ip ?(proxied = false)
     ?(proxy_header = X_forwarded_for) ?(version = Spindle_http.Version.Http_1_1)
-    ?host ?(headers = []) ~read_clock meth target =
+    ?host ?(headers = []) ~now meth target =
   let host =
     match host with
     | Some h -> Some h
@@ -81,7 +81,7 @@ let make ?id ?(peer = "") ?client_ip ?(proxied = false)
     client_ip = Option.value client_ip ~default:peer;
     proxied;
     proxy_header;
-    read_clock;
+    now;
     matched = None;
     client_gone = Eio.Promise.create ();
   }
@@ -132,7 +132,7 @@ let peer t = t.peer
 let proxied t = t.proxied
 let proxy_header t = t.proxy_header
 let client_ip t = t.client_ip
-let now t = t.read_clock ()
+let now t = t.now ()
 let loopback_hosts = [ "localhost"; "127.0.0.1"; "[::1]" ]
 
 (* Only a trusted proxy, in the header it writes, may say a request came
