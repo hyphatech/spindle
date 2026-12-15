@@ -228,7 +228,7 @@ let serve ~sw env ?stop routes =
         ~mono_clock:(Eio.Stdenv.mono_clock env)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ?stop
         ~limits:(Spindle.Server.Limits.make ~drain:Mtime.Span.(100 * ms) ())
         [ socket ] (Spindle.Test.app routes);
@@ -280,6 +280,29 @@ let test_a_sockets_failure_joins_the_callers env () =
         | `Empty )
     | Ok _ ->
         false)
+
+let test_a_handshake_that_cannot_be_written env () =
+  Eio.Switch.run @@ fun sw ->
+  let port = serve ~sw env routes in
+  let words headers =
+    match
+      Spindle_client.websocket (client ~sw env ()) ~headers chat
+        (Printf.sprintf "ws://127.0.0.1:%d/echo" port) (fun _ -> Ok ())
+    with
+    | Ok () -> "opened"
+    | Error (`Unwritable _ as e) -> Spindle_client.websocket_error_to_string e
+    | Error (`Unsent _ | `Lost _ | `Not_upgraded _ | `Socket _ | `Undecodable _)
+      ->
+        "another failure"
+  in
+  Alcotest.(check string)
+    "a field the client writes itself"
+    "could not be written: the request field Upgrade, which the client writes \
+     itself"
+    (words [ ("Upgrade", "h2c") ]);
+  Alcotest.(check string)
+    "a field HTTP cannot carry" "could not be written: the request field X-A"
+    (words [ ("X-A", "a\r\nb") ])
 
 (* A client's function may end with a failure of its own too, answered as
    it is. *)
@@ -586,7 +609,7 @@ let test_a_silent_peer_is_pinged_then_dropped () =
       Spindle.Server.serve_on ~mono_clock:clock
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         [ listening ] (Spindle.Test.app routes);
       `Stop_daemon);
   let flow = connect ~sw in
@@ -634,7 +657,7 @@ let test_a_peer_sending_slowly_is_heard () =
       Spindle.Server.serve_on ~mono_clock:clock
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         [ listening ] (Spindle.Test.app routes);
       `Stop_daemon);
   let flow = connect ~sw in
@@ -692,7 +715,7 @@ let test_a_peer_reading_slowly_is_sent_the_whole_message () =
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
         ~limits:(Spindle.Server.Limits.make ~send_timeout:Mtime.Span.s ())
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         [ listening ]
         (Spindle.Test.app [ large ]);
       `Stop_daemon);
@@ -770,7 +793,7 @@ let test_a_socket_whose_peer_stopped_reading_gives_back_its_slot () =
         ~limits:
           (Spindle.Server.Limits.make ~max_connections:1
              ~send_timeout:Mtime.Span.s ())
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         [ listening ]
         (Spindle.Test.app [ flood; hello ]);
       `Stop_daemon);
@@ -889,6 +912,8 @@ let () =
             (test_a_client_answers_its_functions_own_failure env);
           Alcotest.test_case "a socket's failure joins the caller's" `Quick
             (test_a_sockets_failure_joins_the_callers env);
+          Alcotest.test_case "a handshake that cannot be written says so" `Quick
+            (test_a_handshake_that_cannot_be_written env);
           Alcotest.test_case "a client runs as long as its function" `Quick
             (test_a_client_runs_as_long_as_its_function env);
           Alcotest.test_case "a refusal reaches the client" `Quick

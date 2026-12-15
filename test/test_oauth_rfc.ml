@@ -958,11 +958,11 @@ let signing_in ?(server = a_server ()) ?(registered = fun ~base:_ -> [])
           json (server.as_metadata ~base)
       | "/token" -> json (server.token ~form:(form_of r))
       | _ -> not_found);
-  let clock = Eio_mock.Clock.make () in
-  Eio_mock.Clock.set_time clock (Ptime.to_float_s now);
+  let at = ref now in
   Spindle_client.run ~authenticator env @@ fun client ->
   let oauth =
-    Oauth.create ~registered:(registered ~base) ~metadata_document ~clock
+    Oauth.create ~registered:(registered ~base) ~metadata_document
+      ~now:(fun () -> !at)
       ~authorize:(fun url ->
         match browse ~base url with
         | None -> ()
@@ -973,7 +973,7 @@ let signing_in ?(server = a_server ()) ?(registered = fun ~base:_ -> [])
                 Alcotest.failf "the callback: %s" (Oauth.error_to_string e)))
       client
   in
-  f ~base ~clock ~oauth ~asked:(fun () -> List.rev !asked)
+  f ~base ~at ~oauth ~asked:(fun () -> List.rev !asked)
 
 let query url =
   Spindle_http.Urlencoded.parse
@@ -1008,7 +1008,7 @@ let test_a_sign_in_as_the_rfcs_ask () =
     (fun ~base url ->
       seen := url;
       back_to ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked ->
+    (fun ~base ~at:_ ~oauth ~asked ->
       let tokens =
         match signed_in ~base oauth with
         | Ok t -> t
@@ -1060,7 +1060,7 @@ let test_metadata_of_another_resource_is_not_used () =
     resource_doc ~resource:(fun _ -> "https://evil.example.com/mcp") ();
   signing_in ~server
     (fun ~base url -> back_to ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       check_oauth_error "another resource" (signed_in ~base oauth))
 
 (* RFC 9728 §3.1 and MCP: the root's metadata when the path's is not
@@ -1071,7 +1071,7 @@ let test_the_roots_metadata_after_the_paths () =
   server.root_metadata <- resource_doc ~resource:(fun base -> base) ();
   signing_in ~server
     (fun ~base url -> back_to ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       match signed_in ~base oauth with
       | Ok _ -> ()
       | Error e -> Alcotest.failf "no sign-in: %s" (Oauth.error_to_string e))
@@ -1082,17 +1082,17 @@ let test_the_roots_metadata_after_the_paths () =
 let test_the_answer_is_the_issuers () =
   signing_in
     (fun ~base url -> back_to ~iss:(Some "https://evil.example.com") ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       check_oauth_error "another iss" (signed_in ~base oauth));
   signing_in
     (fun ~base url -> back_to ~iss:None ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       check_oauth_error "no iss, though promised" (signed_in ~base oauth));
   let server = a_server () in
   server.as_metadata <- as_doc ~extra:"" ();
   signing_in ~server
     (fun ~base url -> back_to ~iss:None ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       match signed_in ~base oauth with
       | Ok _ -> ()
       | Error e -> Alcotest.failf "none promised: %s" (Oauth.error_to_string e))
@@ -1101,7 +1101,7 @@ let test_the_answer_is_the_issuers () =
 let test_another_state_is_refused () =
   signing_in
     (fun ~base url -> back_to ~state:(fun _ -> "forged") ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       check_oauth_error "another state" (signed_in ~base oauth))
 
 (* RFC 7636 and MCP: a server that names no S256 is not signed in with. *)
@@ -1110,7 +1110,7 @@ let test_a_server_without_pkce_is_refused () =
   server.as_metadata <- as_doc ~pkce:"" ();
   signing_in ~server
     (fun ~base url -> back_to ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       check_oauth_error "no S256" (signed_in ~base oauth))
 
 (* MCP's client registration: an id registered with the issuer comes
@@ -1123,7 +1123,7 @@ let test_a_registered_id_comes_first () =
     (fun ~base url ->
       seen := url;
       back_to ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       ignore (signed_in ~base oauth : (Oauth.tokens, _) result);
       check_string "the registered id" "registered-1" (param !seen "client_id"));
   let server = a_server () in
@@ -1134,7 +1134,7 @@ let test_a_registered_id_comes_first () =
         base base base);
   signing_in ~server
     (fun ~base url -> back_to ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       check_oauth_error "no way to name this client" (signed_in ~base oauth))
 
 (* MCP's step-up: a sign-in for one more scope asks for it and every scope
@@ -1145,7 +1145,7 @@ let test_a_step_up_keeps_the_scopes_granted () =
     (fun ~base url ->
       seen := param url "scope" :: !seen;
       back_to ~base url)
-    (fun ~base ~clock:_ ~oauth ~asked:_ ->
+    (fun ~base ~at:_ ~oauth ~asked:_ ->
       let resource = base ^ "/mcp" in
       (match Oauth.sign_in oauth ~resource () with
       | Ok _ -> ()
@@ -1164,7 +1164,7 @@ let test_an_expiring_token_is_refreshed () =
   let server = a_server () in
   signing_in ~server
     (fun ~base url -> back_to ~base url)
-    (fun ~base ~clock ~oauth ~asked ->
+    (fun ~base ~at ~oauth ~asked ->
       (match signed_in ~base oauth with
       | Ok _ -> ()
       | Error e -> Alcotest.failf "no sign-in: %s" (Oauth.error_to_string e));
@@ -1172,7 +1172,9 @@ let test_an_expiring_token_is_refreshed () =
       check_string "kept" "at-1"
         (match Oauth.access oauth ~resource with Ok (Some a) -> a | _ -> "");
       server.token <- issued ~access:"at-2" ();
-      Eio_mock.Clock.set_time clock (Ptime.to_float_s now +. 3590.);
+      (match Ptime.add_span now (Ptime.Span.of_int_s 3590) with
+      | Some later -> at := later
+      | None -> Alcotest.fail "an hour after now is no instant");
       check_string "refreshed" "at-2"
         (match Oauth.access oauth ~resource with Ok (Some a) -> a | _ -> "");
       match
@@ -1282,7 +1284,7 @@ let test_a_person_signs_in_once () =
       Spindle.Server.serve_on
         ~mono_clock:(Eio.Stdenv.mono_clock env)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
-        ~domains:1 ~read_clock:Ptime_clock.now
+        ~domains:1 ~now:Ptime_clock.now
         ~limits:(Spindle.Server.Limits.make ~drain:Mtime.Span.(100 * ms) ())
         [ socket ]
         (Spindle.Test.app
@@ -1297,7 +1299,7 @@ let test_a_person_signs_in_once () =
   let oauth =
     Oauth.create
       ~registered:[ { issuer; client_id = "spindle-native"; secret = None } ]
-      ~clock:(Eio.Stdenv.clock env)
+      ~now:Ptime_clock.now
       ~authorize:(fun u ->
         incr sign_ins;
         browse client u)

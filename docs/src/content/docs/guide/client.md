@@ -56,19 +56,20 @@ with
 
 ### When a call fails
 
-An error says whether the request went out, why it failed, and the words for a
-log:
+An error says what happened to the request, and the words for a log. Where the
+connection failed, it has a reason to match on too:
 
 | Error | What it means |
 |---|---|
 | `` `Unsent (reason, words) `` | the server never saw the request, so sending it again is safe |
 | `` `Lost (reason, words) `` | the request may have gone, and no whole answer came: the server may have acted on it |
+| `` `Unwritable words `` | a header or a path HTTP cannot carry: nothing was sent |
+| `` `Too_large words `` | the answer is longer than `~max_body` |
 | `` `Redirect words `` | a redirect the client does not follow, or one too many |
 
 | Reason | |
 |---|---|
 | `` `Address `` | a URL the client cannot call |
-| `` `Request `` | a header or a path that cannot be sent |
 | `` `Lookup `` | the host has no address |
 | `` `Connect `` | nothing took the connection |
 | `` `Certificate `` | the certificate has expired, is not trusted, or is another host's |
@@ -76,7 +77,6 @@ log:
 | `` `Timeout `` | a limit passed |
 | `` `Closed `` | the connection closed |
 | `` `Unreadable `` | the answer is not HTTP, or its body does not decode |
-| `` `Too_large `` | the answer is longer than `~max_body` |
 
 So an app has its own words for the ones its user can act on:
 
@@ -175,7 +175,7 @@ let () =
 | `~per_host` | 4 | idle connections kept per scheme, host and port, on each domain |
 | `~idle_timeout` | 15 s | how long an unused connection is kept |
 | `~authenticator` | system trust store | what a server's certificate is checked against |
-| `~lookup` | the system's | finds a host's addresses: a resolver of your own, or a test's |
+| `~lookup` | `create`: `~net`'s own; `run`: `system_lookup` | finds a host's addresses |
 
 Each wait is an `Mtime.Span.t`: `~timeout:Mtime.Span.(10 * s)`.
 
@@ -186,6 +186,10 @@ Good to know:
   Limiting how many calls run at once is up to you.
 - A host's addresses are raced: one that has not answered within 250 ms is
   joined by the next, IPv6 and IPv4 in turn, and the first to connect is used.
+- `create` looks names up through the `~net` you give it, so closing the
+  client's switch can wait for a resolver that does not answer.
+  `~lookup:Spindle_client.system_lookup`, as `run` does, asks the system in a
+  thread nothing waits for: choose it for a program that must quit at once.
 - A cancelled call returns at once, and its connection is closed, whatever it
   was waiting for.
 - A request is retried only when that is safe: one that could not be written
@@ -220,9 +224,6 @@ read. `~total_timeout` bounds the whole stream, which has no limit without it:
 once it passes, the next read answers `` `Lost (`Timeout, _) ``. To stop early,
 return: the connection is then closed. The other options are a call's, and a
 body is decoded and held a piece at a time, however long it is.
-
-An internet radio station that answers `ICY 200 OK` is read with `~icy:true`,
-its `icy-*` headers among the rest.
 
 ## Server-Sent Events
 

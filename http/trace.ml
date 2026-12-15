@@ -16,11 +16,11 @@ type span = Context.span = {
 
 type exporter = Context.exporter
 
-let exporter ?(ratio = 1.) ~clock ~mono_clock record =
+let exporter ?(ratio = 1.) ~now ~mono_clock record =
   {
     Context.record;
     ratio;
-    wall = (fun () -> Instant.of_clock clock);
+    wall = now;
     mono = (fun () -> Eio.Time.Mono.now mono_clock);
   }
 

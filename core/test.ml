@@ -169,7 +169,7 @@ let call ?(now = Ptime.epoch) ?(peer = "127.0.0.1") ?proxied ?proxy_header
     ?version ?(headers = []) ?body app meth target =
   let req =
     Request.make ~peer ?proxied ?proxy_header ?version ~headers
-      ~read_clock:(fun () -> now)
+      ~now:(fun () -> now)
       meth target
   in
   let wire = answer_checked app req ~body:(given_body body) in
@@ -355,7 +355,7 @@ let events ?(now = Ptime.epoch) ?(headers = []) ?(meth = `GET) ?body app target
   let req =
     Request.make ~peer:"127.0.0.1"
       ~headers:(("accept", "text/event-stream") :: headers)
-      ~read_clock:(fun () -> now)
+      ~now:(fun () -> now)
       meth target
   in
   let body = match body with Some _ -> given_body body | None -> no_body in
@@ -430,7 +430,7 @@ let websocket ?(now = Ptime.epoch) ?(headers = []) app protocol target f =
             ("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
           ]
         @ offered)
-      ~read_clock:(fun () -> now)
+      ~now:(fun () -> now)
       `GET target
   in
   let wire = answer_checked app req ~body:no_body in

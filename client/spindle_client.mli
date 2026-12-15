@@ -39,16 +39,14 @@
     [`Unsent], naming the path.
 
     A call has a deadline, which covers all of it, and one whose deadline passes
-    closes its connection rather than give it back. The name's lookup runs in a
-    thread of its own, since no system cancels one, and nothing waits for a
-    lookup given up: not its call, and not the client as it closes. A request is
-    sent a second time only where that cannot be wrong: one that could not be
-    written on a kept connection, and one that means the same done twice --
-    [GET], [HEAD], [PUT], [DELETE], [OPTIONS], [TRACE] -- that met a kept
-    connection's end before a byte of its answer. A [POST] that went out is
-    never sent twice; it fails, and the caller decides: an error says whether
-    the request went out, [`Unsent] or [`Lost], since only one that did not can
-    be sent again blind.
+    closes its connection rather than give it back, waiting for nothing, its
+    name's lookup included. A request is sent a second time only where that
+    cannot be wrong: one that could not be written on a kept connection, and one
+    that means the same done twice -- [GET], [HEAD], [PUT], [DELETE], [OPTIONS],
+    [TRACE] -- that met a kept connection's end before a byte of its answer. A
+    [POST] that went out is never sent twice; it fails, and the caller decides:
+    an error says whether the request went out, [`Unsent] or [`Lost], since only
+    one that did not can be sent again blind.
 
     A redirect is followed -- [301], [302], [303], [307] and [308], at most ten
     -- by RFC 9110 §15.4: a [303] with a [GET], or a [HEAD] where that was the
@@ -61,11 +59,10 @@
     is [`Redirect]. Once a request of a chain went out, what stops the next is
     [`Lost]: the server may have acted on the first.
 
-    HTTPS is TLS against the system's certificates -- Haiku's among them -- set
-    up once per client. A machine with no usable trust store cannot verify
-    anybody, and the honest answer is that the call cannot be made, not that it
-    is trusted anyway: [`Unsent], on every https call, and plain http
-    unaffected.
+    HTTPS is TLS against the system's certificates, set up once per client. A
+    machine with no usable trust store cannot verify anybody, and the honest
+    answer is that the call cannot be made, not that it is trusted anyway:
+    [`Unsent], on every https call, and plain http unaffected.
 
     Cancellation is never an error here. It is how Eio stops work nobody is
     waiting for, and it passes through. *)
@@ -76,6 +73,12 @@ type lookup =
   string -> port:int -> (Eio.Net.Sockaddr.stream list, string) result
 (** A host name's addresses, or why it has none, in words. It runs in the fiber
     of the call that asks, which may be cancelled while it waits. *)
+
+val system_lookup : lookup
+(** The system's resolver, whatever network the client was given, asked in a
+    thread of its own that nothing waits for: no system cancels a lookup, so one
+    made through Eio's network keeps a switch from ending until the resolver
+    gives up, and a program quitting without a network would wait with it. *)
 
 val create :
   sw:Eio.Switch.t ->
@@ -101,7 +104,7 @@ val create :
     for each redirect -- and passing it is [`Unsent]. [redirects] (10) is how
     many a call follows; with [0] a redirect is the answer. [user_agent] is the
     [User-Agent] of every request whose headers have none, a WebSocket's
-    handshake among them; none is sent without it. [lookup] (the system's) finds
+    handshake among them; none is sent without it. [lookup] ([net]'s own) finds
     a host's addresses, and is not asked for an address. [max_body] (16 MiB) is
     the longest answer read. [per_host] (4) bounds the idle connections each
     domain keeps for one scheme, host and port -- never how many calls run at
@@ -127,9 +130,9 @@ val run :
   (t -> 'a) ->
   'a
 (** [run env f]: a client for as long as [f] runs, the network and the monotonic
-    clock taken from [env], Eio's environment or anything that has them, and
-    every connection it kept closed when [f] returns -- a program whose job is
-    calling out:
+    clock taken from [env], Eio's environment or anything that has them, names
+    looked up by {!system_lookup} unless [lookup] is given, and every connection
+    it kept closed when [f] returns -- a program whose job is calling out:
 
     {[
     let () =
@@ -154,7 +157,7 @@ type 'body response = {
     and headers reads either. *)
 
 type reason = Spindle_http.Failure.reason
-(** What went wrong, to match on. *)
+(** What went wrong with a connection, to match on. *)
 
 type error =
   [ `Unsent of reason * string
@@ -162,8 +165,6 @@ type error =
         and it may be sent again:
         - [`Address], a URL with no host, or a scheme other than [http] and
           [https], or an [https] host that is neither a name nor an address;
-        - [`Request], a target or a field that cannot be written, or a field the
-          client writes itself;
         - [`Lookup], a host with no address, and [`Connect], none of whose
           addresses connects;
         - [`Certificate], a certificate that is expired, not trusted or another
@@ -181,14 +182,20 @@ type error =
         - [`Unreadable], an answer that cannot be read or decoded, or whose
           length cannot be told, and a [101] that does not accept a WebSocket's
           handshake;
-        - [`Too_large], an answer longer than [max_body], or an event;
         - any of [`Unsent]'s, for a redirect's request once the first went out.
     *)
+  | `Unwritable of string
+    (** the request is none that HTTP can carry -- a target or a field that
+        cannot be written, or a field the client writes itself -- so nothing was
+        sent, and sending it again fails again *)
+  | `Too_large of string
+    (** the answer, or an event, is longer than [max_body]: the server acted on
+        the request, and what it said was not kept *)
   | `Redirect of string
     (** a redirect not followed: one more than [redirects], a loop among them,
         or one to where no redirect may go *) ]
 (** Each with words for the log. [`Unsent] and [`Lost] are the words every Hypha
-    library uses for what happened to the work, with the same reasons, so a
+    library uses for a connection's failure, with the same reasons, so a
     handler's one [let*] runs over a call here and a statement there. *)
 
 val error_to_string : [< error ] -> string
@@ -219,7 +226,6 @@ val call :
   ?redirects:int ->
   ?decompress:bool ->
   ?cookies:Cookies.t ->
-  ?icy:bool ->
   ?headers:(string * string) list ->
   ?body:string ->
   Spindle_http.Meth.t ->
@@ -238,8 +244,7 @@ val call :
     file among them, and a call with a [Range] or an [Accept-Encoding] of its
     own neither asks nor decodes. [cookies] is the store it sends from and keeps
     to, a [Cookie] of the caller's going first; without one, none is sent or
-    kept. [icy] ([false]) reads a status line that starts [ICY], an old radio
-    station's, as HTTP/1.0's.
+    kept.
 
     One [debug] line per call on [spindle-client] -- the method, the host, the
     status, whether the connection was new or kept, and how long it took, and
@@ -267,7 +272,6 @@ val stream :
   ?redirects:int ->
   ?decompress:bool ->
   ?cookies:Cookies.t ->
-  ?icy:bool ->
   ?headers:(string * string) list ->
   ?body:string ->
   Spindle_http.Meth.t ->
@@ -316,9 +320,8 @@ type websocket_error =
   | `Not_upgraded of string response
     (** the server answered, without a [101] *)
   | Spindle_http.Websocket.error ]
-(** A handshake that could not be made is a call's {!error}; how the socket
-    ended is {!Spindle_http.Websocket.error}'s, whose [`Lost] is a call's too.
-*)
+(** A handshake that could not be made is [`Unsent], [`Lost] or [`Unwritable],
+    as a call is; how the socket ended is {!Spindle_http.Websocket.error}'s. *)
 
 val websocket_error_to_string : [< websocket_error ] -> string
 
@@ -386,7 +389,7 @@ module Oauth : sig
 
       {[
       let oauth =
-        Spindle_client.Oauth.create client ~clock:(Eio.Stdenv.clock env)
+        Spindle_client.Oauth.create client ~now:Ptime_clock.now
           ~metadata_document:"https://app.example.com/oauth/client.json"
           ~authorize:(fun url -> open_in_browser url)
       ]} *)
@@ -435,7 +438,7 @@ module Oauth : sig
     ?metadata_document:string ->
     ?store:store ->
     ?wait:Mtime.Span.t ->
-    clock:_ Eio.Time.clock ->
+    now:(unit -> Ptime.t) ->
     authorize:(string -> unit) ->
     t ->
     oauth
@@ -448,7 +451,7 @@ module Oauth : sig
       id for that server where there is one, and otherwise by
       [metadata_document], the HTTPS URL of a Client ID Metadata Document, where
       the server says it reads them, as MCP orders them. [store] ({!in_memory})
-      keeps the tokens. [clock] says when one expires.
+      keeps the tokens. [now] says when one expires.
 
       Raises [Invalid_argument] for a [metadata_document] that is no https URL
       with a path: a constant written in source. *)
@@ -483,19 +486,19 @@ module Otlp : sig
   val run :
     ?ratio:float ->
     ?headers:(string * string) list ->
-    clock:_ Eio.Time.clock ->
+    now:(unit -> Ptime.t) ->
     endpoint:string ->
     service:string ->
     t ->
     (Spindle_http.Trace.exporter -> 'a) ->
     'a
-  (** [run ~clock ~endpoint ~service client f]: an exporter for as long as [f]
+  (** [run ~now ~endpoint ~service client f]: an exporter for as long as [f]
       runs, sending through [client] to [endpoint]'s [/v1/traces] -- the
       Collector's base URL, [http://collector:4318] -- every five seconds, or as
       soon as 512 spans wait, and what is left when [f] returns:
 
       {[
-      Spindle_client.Otlp.run ~clock:(Eio.Stdenv.clock env)
+      Spindle_client.Otlp.run ~now:Ptime_clock.now
         ~endpoint:"http://collector:4318" ~service:"app" client
       @@ fun trace -> Spindle.serve env ~trace routes
       ]}

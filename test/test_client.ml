@@ -250,7 +250,6 @@ let redirect ?(status = 302) ?(headers = []) location =
 
 let reason_name : Spindle_client.reason -> string = function
   | `Address -> "address"
-  | `Request -> "request"
   | `Lookup -> "lookup"
   | `Connect -> "connect"
   | `Certificate -> "certificate"
@@ -258,13 +257,14 @@ let reason_name : Spindle_client.reason -> string = function
   | `Timeout -> "timeout"
   | `Closed -> "closed"
   | `Unreadable -> "unreadable"
-  | `Too_large -> "too large"
 
 let outcome = function
   | Ok (r : _ Spindle_client.response) ->
       Printf.sprintf "answered %d" (Status.to_int r.status)
   | Error (`Unsent (reason, _)) -> "unsent: " ^ reason_name reason
   | Error (`Lost (reason, _)) -> "lost: " ^ reason_name reason
+  | Error (`Unwritable _) -> "unwritable"
+  | Error (`Too_large _) -> "too large"
   | Error (`Redirect _) -> "redirect"
 
 let body_of = function
@@ -402,7 +402,7 @@ let test_each_failure_has_its_reason () =
               (Spindle_client.stream client ~headers `GET url (fun r ->
                    let rec read length =
                      if length > 1000 then
-                       Error (`Lost (`Too_large, "past the test's own limit"))
+                       Error (`Too_large "past the test's own limit")
                      else
                        match Spindle_client.Body.read r.body with
                        | Ok `End -> Ok { r with body = "" }
@@ -414,9 +414,9 @@ let test_each_failure_has_its_reason () =
       ("ftp://ok.test/", [], "unsent: address");
       ("http:///path", [], "unsent: address");
       ("https://not%20a%20name/", [], "unsent: address");
-      ("http://ok.test/a b", [], "unsent: request");
-      ("http://ok.test/", [ ("Content-Length", "1") ], "unsent: request");
-      ("http://ok.test/", [ ("X-A", "a\r\nb") ], "unsent: request");
+      ("http://ok.test/a b", [], "unwritable");
+      ("http://ok.test/", [ ("Content-Length", "1") ], "unwritable");
+      ("http://ok.test/", [ ("X-A", "a\r\nb") ], "unwritable");
       ("http://nowhere.test/", [], "unsent: lookup");
       ("http://refuses.test/", [], "unsent: connect");
       ("http://never.test/", [], "unsent: timeout");
@@ -431,8 +431,8 @@ let test_each_failure_has_its_reason () =
       ("http://cuts-a-body.test/", [], "lost: closed");
       ("http://nonsense.test/", [], "lost: unreadable");
       ("http://unframed.test/", [], "lost: unreadable");
-      ("http://long.test/", [], "lost: too large");
-      ("http://long-unsaid.test/", [], "lost: too large");
+      ("http://long.test/", [], "too large");
+      ("http://long-unsaid.test/", [], "too large");
       ("http://loops.test/", [], "redirect");
       (* The first request went out, so what stops the second is a loss. *)
       ("http://sends-away.test/nowhere.test/", [], "lost: lookup");
@@ -580,11 +580,7 @@ let test_a_name_is_looked_up_by_the_system () =
     Stub_server.serve ~sw ~net:(Eio.Stdenv.net env) (fun _ ->
         Stub_server.reply `OK "ok")
   in
-  let client =
-    Spindle_client.create ~sw ~net:(Eio.Stdenv.net env)
-      ~mono_clock:(Eio.Stdenv.mono_clock env)
-      ()
-  in
+  Spindle_client.run env @@ fun client ->
   check_string "localhost" "ok"
     (body_of
        (Spindle_client.call client `GET
@@ -1430,7 +1426,7 @@ let test_a_compressed_answer_is_decoded () =
 let test_the_limit_is_on_what_is_decoded () =
   let zeros = compressed `Gzip (String.make 1_000_000 '\000') in
   check_bool "small on the wire" true (String.length zeros < 5000);
-  check_string "past it" "lost: too large" (decoded ~max_body:5000 "gzip" zeros);
+  check_string "past it" "too large" (decoded ~max_body:5000 "gzip" zeros);
   check_int "within it" 1_000_000
     (String.length (decoded ~max_body:1_000_000 "gzip" zeros))
 
@@ -1486,28 +1482,6 @@ let what_is_compressed_reads_back =
             body_of
               (Spindle_client.call client ~decompress:true `GET "http://a.test/"));
       String.equal s !got)
-
-(* ------------------------------------------------------------------ *)
-(* Radio *)
-
-let test_an_icy_answer_is_read_where_asked () =
-  let station =
-    Says
-      (fun _ ->
-        "ICY 200 OK\r\nicy-name: Old Station\r\nicy-br: 128\r\n\r\naudio")
-  in
-  with_client [ host "a.test" station ] @@ fun _ client ->
-  let call ?icy () = Spindle_client.call client ?icy `GET "http://a.test/" in
-  check_string "refused, as any status line that is none" "lost: unreadable"
-    (outcome (call ()));
-  match call ~icy:true () with
-  | Error e -> Alcotest.fail (Spindle_client.error_to_string e)
-  | Ok r ->
-      check_string "to the connection's end" "audio" r.body;
-      Alcotest.(check (list (pair string string)))
-        "its fields are fields"
-        [ ("icy-name", "Old Station"); ("icy-br", "128") ]
-        r.headers
 
 let test_a_stream_has_a_limit_on_the_whole () =
   on_hosts
@@ -1622,10 +1596,8 @@ let () =
             test_when_an_answer_is_not_decoded;
           QCheck_alcotest.to_alcotest what_is_compressed_reads_back;
         ] );
-      ( "radio",
+      ( "streaming",
         [
-          case "an ICY answer is read where asked"
-            test_an_icy_answer_is_read_where_asked;
           case "a stream has a limit on the whole"
             test_a_stream_has_a_limit_on_the_whole;
           case "which covers the head" test_a_limit_on_the_whole_covers_the_head;

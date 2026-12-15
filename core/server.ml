@@ -227,7 +227,7 @@ let make_instruments metrics state =
         "spindle.server.open_connections";
   }
 
-let make_request ~read_clock ~limits ~peer (head : Head.Request.t) =
+let make_request ~now ~limits ~peer (head : Head.Request.t) =
   let header = Field.find head.headers in
   let proxied = is_trusted limits.trusted_proxies peer in
   let id =
@@ -253,7 +253,7 @@ let make_request ~read_clock ~limits ~peer (head : Head.Request.t) =
   in
   Request.make ~id ~peer ~client_ip:client ~proxied
     ~proxy_header:limits.proxy_header ~version:head.version ?host:head.host
-    ~headers:head.headers ~read_clock head.meth head.target
+    ~headers:head.headers ~now head.meth head.target
 
 let elapsed clock since = Mtime.span since (Eio.Time.Mono.now clock)
 
@@ -612,12 +612,12 @@ let write_stream ?gzip ~clock ~limits ~deadline ~framing req out
 
 (* Nothing after a head that could not be read can be trusted to be where it
    seems, so the connection closes. *)
-let refuse_head ~read_clock ~limits ~deadline out status detail =
+let refuse_head ~now ~limits ~deadline out status detail =
   L.info (fun m ->
       m "refused a request head: %d %s" (Status.to_int status) detail);
   let date =
     if Status.to_int status < 500 then
-      [ ("date", Spindle_http.Date.to_string (read_clock ())) ]
+      [ ("date", Spindle_http.Date.to_string (now ())) ]
     else []
   in
   write_head out.buf status
@@ -836,11 +836,11 @@ let connection_headers ~keep ~is_http_1_0 (wire : Wire.t) =
       )
 
 (* Answers whether the connection may carry another request. *)
-let exchange ~clock ~read_clock ~limits ~trace ~instruments ~state ~deadline app
-    ic out peer head =
+let exchange ~clock ~now ~limits ~trace ~instruments ~state ~deadline app ic out
+    peer head =
   match Framing.of_request head with
   | Error (status, detail) ->
-      refuse_head ~read_clock ~limits ~deadline out status detail;
+      refuse_head ~now ~limits ~deadline out status detail;
       false
   | Ok framing ->
       let reader =
@@ -869,7 +869,7 @@ let exchange ~clock ~read_clock ~limits ~trace ~instruments ~state ~deadline app
           over_budget = false;
         }
       in
-      let req = make_request ~read_clock ~limits ~peer head in
+      let req = make_request ~now ~limits ~peer head in
       let handler_clock = Handler_clock.create clock in
       let body, stop_reading =
         request_body ~limits ~state ~deadline ~framing ~reader ~req ic out
@@ -1097,8 +1097,8 @@ let close_lingering ~limits ~deadline flow =
           : unit option);
       Deadline.clear deadline
 
-let serve_connection ~clock ~read_clock ~limits ~trace ~instruments ~state
-    ~sweep app flow addr =
+let serve_connection ~clock ~now ~limits ~trace ~instruments ~state ~sweep app
+    flow addr =
   let peer = peer_of_address addr in
   Deadline.run sweep @@ fun deadline ->
   let ic =
@@ -1113,12 +1113,12 @@ let serve_connection ~clock ~read_clock ~limits ~trace ~instruments ~state
     match read_next_head ~limits ~deadline ic with
     | `Gone -> `Client_ended
     | `Refuse (status, detail) ->
-        refuse_head ~read_clock ~limits ~deadline out status detail;
+        refuse_head ~now ~limits ~deadline out status detail;
         `Server_ended
     | `Request head ->
         if
-          exchange ~clock ~read_clock ~limits ~trace ~instruments ~state
-            ~deadline app ic out peer head
+          exchange ~clock ~now ~limits ~trace ~instruments ~state ~deadline app
+            ic out peer head
         then loop out
         else `Server_ended
   in
@@ -1198,8 +1198,8 @@ let settings ?domains ?(limits = Limits.default) ?(trusted_proxies = [])
     drain = l.drain;
   }
 
-let serve settings ~mono_clock:clock ~read_clock ~domain_mgr ?stop
-    ?(on_stop = ignore) ?trace ?metrics sockets app =
+let serve settings ~mono_clock:clock ~now ~domain_mgr ?stop ?(on_stop = ignore)
+    ?trace ?metrics sockets app =
   let { limits; domains; max_connections; drain } = settings in
   let state =
     let drained, resolve_drained = Eio.Promise.create () in
@@ -1284,8 +1284,8 @@ let serve settings ~mono_clock:clock ~read_clock ~domain_mgr ?stop
                 Eio.Semaphore.release slots)
               (fun () ->
                 match
-                  serve_connection ~clock ~read_clock ~limits ~trace
-                    ~instruments ~state ~sweep app flow addr
+                  serve_connection ~clock ~now ~limits ~trace ~instruments
+                    ~state ~sweep app flow addr
                 with
                 | () -> ()
                 | exception (Eio.Cancel.Cancelled _ as ex) -> raise ex
@@ -1343,12 +1343,11 @@ let serve settings ~mono_clock:clock ~read_clock ~domain_mgr ?stop
           Eio.Promise.resolve stop_accepting ();
           wait_for_drain ~clock state ~drain)
 
-let serve_on ~mono_clock ~read_clock ~domain_mgr ?domains ?limits
-    ?trusted_proxies ?proxy_header ?stop ?on_stop ?trace ?metrics sockets app =
+let serve_on ~mono_clock ~now ~domain_mgr ?domains ?limits ?trusted_proxies
+    ?proxy_header ?stop ?on_stop ?trace ?metrics sockets app =
   serve
     (settings ?domains ?limits ?trusted_proxies ?proxy_header ())
-    ~mono_clock ~read_clock ~domain_mgr ?stop ?on_stop ?trace ?metrics sockets
-    app
+    ~mono_clock ~now ~domain_mgr ?stop ?on_stop ?trace ?metrics sockets app
 
 type listen_error = { host : string; port : int; failure : listen_failure }
 
@@ -1382,7 +1381,7 @@ let listen_error_to_string { host; port; failure } =
   in
   Printf.sprintf "cannot listen on %s: %s" authority why
 
-let run ~sw ~net ~mono_clock:clock ~read_clock ~domain_mgr ?domains ~port
+let run ~sw ~net ~mono_clock:clock ~now ~domain_mgr ?domains ~port
     ?(host = "localhost") ?(limits = Limits.default) ?trusted_proxies
     ?proxy_header ?stop ?on_stop ?(ready = ignore) ?trace ?metrics app =
   let settings = settings ?domains ~limits ?trusted_proxies ?proxy_header ()
@@ -1496,8 +1495,8 @@ let run ~sw ~net ~mono_clock:clock ~read_clock ~domain_mgr ?domains ~port
         (if not wildcard then named
          else if List.exists is_v6 addrs then "every interface: " ^ named
          else "every interface: " ^ named ^ ", with no IPv6 here");
-      serve settings ~mono_clock:clock ~read_clock ~domain_mgr ?stop ?on_stop
-        ?trace ?metrics (List.map snd bound) app;
+      serve settings ~mono_clock:clock ~now ~domain_mgr ?stop ?on_stop ?trace
+        ?metrics (List.map snd bound) app;
       Ok ()
 
 let stop_on_signals ~sw () =

@@ -144,7 +144,7 @@ authorization asks of a client, with no framework:
 ```ocaml
 let oauth =
   Spindle_client.Oauth.create client
-    ~clock:(Eio.Stdenv.clock env)
+    ~now:Ptime_clock.now
     ~metadata_document:"https://app.example.com/oauth/client.json"
     ~authorize:(fun url -> open_in_browser url)
 

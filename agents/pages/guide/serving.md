@@ -182,7 +182,7 @@ Fields against RFC 9651's published test suite, run whole.
 | `~trace` | sends a span for every request ([Tracing](../tutorial/logging.md#tracing)) |
 | `~metrics` | counts requests and connections ([Metrics](metrics.md)) |
 | `~ready` | told the address once the server listens; by default it is printed to stdout |
-| `~read_clock` | the clock a handler reads as `Spindle.now`; the system clock by default |
+| `~now` | the clock a handler reads as `Spindle.now`; the system clock by default |
 
 ## Without Spindle.serve
 
@@ -206,7 +206,7 @@ and no credential is checked:
 ```ocaml
 match Spindle.Server.Unix_socket.listen ~sw "/run/user/501/app.sock" with
 | Ok socket ->
-    Spindle.Server.serve_on ~mono_clock ~read_clock ~domain_mgr [ socket ]
+    Spindle.Server.serve_on ~mono_clock ~now ~domain_mgr [ socket ]
       instance
 | Error e -> prerr_endline (Spindle.Server.Unix_socket.error_to_string e)
 ```

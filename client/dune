@@ -25,8 +25,6 @@
   x509
   ipaddr
   ca-certs
-  ; The clock a certificate is checked by where the store is Haiku's.
-  ptime.clock.os
   ; A gzip or deflate answer, inflated in OCaml.
   decompress.de
   checkseum

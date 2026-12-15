@@ -1,5 +1,30 @@
 # Changes
 
+## 0.18.0 (2026-12-15)
+
+- The client finds the system's certificates through ca-certs alone, where it
+  also read a path of its own. On a system ca-certs does not know, give it an
+  `~authenticator`.
+- `~icy` is gone from `Spindle_client.call` and `stream`: a status line that
+  starts `ICY` is no HTTP, and is refused.
+- `Spindle_client.create` looks names up through the `~net` it is given, as it
+  did before 0.17, where it asked the system whatever `~net` was. Closing its
+  switch may then wait for a lookup under way:
+  `~lookup:Spindle_client.system_lookup`, which is new, waits for none, and is
+  what `run` uses.
+- `Spindle_http.Failure.reason` is the ways a connection fails and nothing
+  else. A request HTTP cannot carry is `` `Unwritable words ``, where it was
+  `` `Unsent (`Request, words) ``, and an answer past `~max_body` is
+  `` `Too_large words ``, where it was `` `Lost (`Too_large, words) ``.
+- The wall clock is `now`, a function that gives a `Ptime.t`, wherever Spindle
+  takes it, as every library of Hypha Stack names it. `Spindle.serve`'s
+  `?read_clock` is `?now`, and `Server.run`'s, `Server.serve_on`'s and
+  `Request.make`'s `~read_clock` is `~now`. `Spindle_client.Oauth.create`,
+  `Spindle_client.Otlp.run` and `Spindle_http.Trace.exporter` take
+  `~now:(unit -> Ptime.t)` where they took Eio's wall clock as `~clock`: pass
+  `Ptime_clock.now`.
+- `spindle-postgres` and `spindle-sqlite` take rowtype 0.12.
+
 ## 0.17.0 (2026-12-15)
 
 - `Spindle_client` follows redirects, ten at most, where a 3xx was the

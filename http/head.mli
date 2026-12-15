@@ -100,7 +100,7 @@ module Response : sig
 
   val error_to_string : error -> string
 
-  val read : ?icy:bool -> max:int -> Eio.Buf_read.t -> (t, error) result
+  val read : max:int -> Eio.Buf_read.t -> (t, error) result
   (** The next head.
 
       A status line is a version, a space, a code of three digits from 100 to
@@ -114,10 +114,7 @@ module Response : sig
       line may end in a bare LF.
 
       A 1xx is a head of its own, with no body, and the final response follows
-      it.
-
-      [icy] ([false]) also reads [ICY] where the version goes, as SHOUTcast's
-      servers wrote it, for HTTP/1.0. *)
+      it. *)
 
   val keep_alive : t -> bool
   (** Whether the server will keep the connection, on the same terms as

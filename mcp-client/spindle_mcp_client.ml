@@ -297,7 +297,7 @@ let message ?progress_token t ~meth ?name ?(mirrored = []) params =
   in
   let* text =
     Result.map_error
-      (fun e -> `Unsent (`Request, Wiretype.Unwritable.to_string e))
+      (fun e -> `Unwritable (Wiretype.Unwritable.to_string e))
       (Wiretype.Json.encode Value.shape body)
   in
   let headers =
@@ -615,7 +615,7 @@ let call_value ?progress t name arguments =
 let call ?progress t name arguments value result =
   let* args =
     Result.map_error
-      (fun e -> `Unsent (`Request, Wiretype.Unwritable.to_string e))
+      (fun e -> `Unwritable (Wiretype.Unwritable.to_string e))
       (Wiretype.to_value arguments value)
   in
   let* a = call_value ?progress t name args in

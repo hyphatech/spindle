@@ -680,7 +680,7 @@ let test_a_refusal_before_the_body_never_reads_it () =
       (Spindle.App.handle
          (Spindle.Test.app [ route ])
          (Spindle.Request.make ~headers
-            ~read_clock:(fun () -> Ptime.epoch)
+            ~now:(fun () -> Ptime.epoch)
             `POST "/post")
          ~body)
   in
@@ -2130,7 +2130,7 @@ let test_a_form_is_read_once_and_only_as_a_form () =
     fst
       (Spindle.App.handle a
          (Spindle.Request.make ~headers
-            ~read_clock:(fun () -> Ptime.epoch)
+            ~now:(fun () -> Ptime.epoch)
             `POST "/profile")
          ~body:
            {
@@ -3557,7 +3557,9 @@ let test_a_calls_failure_joins_the_callers () =
     "a URL with no host is unsent" true
     (match fetched () with
     | Error (`Unsent _) -> true
-    | Error (`Lost _ | `Redirect _ | `Not_ok) | Ok _ -> false)
+    | Error (`Lost _ | `Unwritable _ | `Too_large _ | `Redirect _ | `Not_ok)
+    | Ok _ ->
+        false)
 
 (* A call made for a request sends its trace, unless the caller named one. *)
 let test_a_call_carries_the_trace () =
@@ -3627,7 +3629,7 @@ let recorder () =
   (record, recorded, until)
 
 let exporter ?ratio env record =
-  Spindle.Trace.exporter ?ratio ~clock:(Eio.Stdenv.clock env)
+  Spindle.Trace.exporter ?ratio ~now:Ptime_clock.now
     ~mono_clock:(Eio.Stdenv.mono_clock env)
     record
 
@@ -3818,7 +3820,7 @@ let test_a_request_and_its_call_are_one_trace () =
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:1
         ~mono_clock:(Eio.Stdenv.mono_clock env)
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~trace [ socket ]
         (Spindle.Test.app [ front; back; broken ]);
       `Stop_daemon);
@@ -3915,7 +3917,7 @@ let test_spans_reach_a_collector () =
   let client =
     Spindle_client.create ~sw ~net ~mono_clock:(Eio.Stdenv.mono_clock env) ()
   in
-  Spindle_client.Otlp.run ~clock:(Eio.Stdenv.clock env)
+  Spindle_client.Otlp.run ~now:Ptime_clock.now
     ~endpoint:(Printf.sprintf "http://127.0.0.1:%d/" port)
     ~service:"shop"
     ~headers:[ ("x-collector-key", "k") ]
@@ -4055,7 +4057,7 @@ let test_a_whole_batch_is_sent_without_waiting_for_the_tick () =
   let client =
     Spindle_client.create ~sw ~net ~lookup:In_memory.lookup ~mono_clock ()
   in
-  Spindle_client.Otlp.run ~clock:(Eio.Stdenv.clock env)
+  Spindle_client.Otlp.run ~now:Ptime_clock.now
     ~endpoint:(Printf.sprintf "http://127.0.0.1:%d" port) ~service:"shop" client
     (fun trace ->
       let spans n =
@@ -4252,7 +4254,7 @@ let test_a_server_counts_its_requests () =
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains:2
         ~mono_clock:(Eio.Stdenv.mono_clock env)
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~metrics [ socket ]
         (Spindle.Test.app (hello :: Spindle.Metrics.routes metrics));
       `Stop_daemon);
@@ -4391,7 +4393,7 @@ let test_the_client_answers_times_out_and_reports domains () =
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains
         ~mono_clock:(Eio.Stdenv.mono_clock env)
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         [ socket ] served;
       `Stop_daemon);
   let client =
@@ -4426,7 +4428,8 @@ let test_the_client_answers_times_out_and_reports domains () =
        !lines);
   (match Spindle_client.call impatient `GET (url "/slow") with
   | Error (`Lost (`Timeout, m)) when contains ~sub:"no answer within" m -> ()
-  | Ok _ | Error (`Unsent _ | `Lost _ | `Redirect _) ->
+  | Ok _
+  | Error (`Unsent _ | `Lost _ | `Unwritable _ | `Too_large _ | `Redirect _) ->
       Alcotest.fail "a call past its deadline should have been given up");
   (match Spindle_client.call client `GET (url "/events") with
   | Ok r ->
@@ -4443,7 +4446,7 @@ let test_the_client_answers_times_out_and_reports domains () =
   | Error e -> Alcotest.fail (Spindle_client.error_to_string e));
   match Spindle_client.call client `GET "http://127.0.0.1:1/nobody" with
   | Error (`Unsent _) -> ()
-  | Ok _ | Error (`Lost _ | `Redirect _) ->
+  | Ok _ | Error (`Lost _ | `Unwritable _ | `Too_large _ | `Redirect _) ->
       Alcotest.fail "nobody listening was never sent anything"
 
 (* A handshake that fails -- here against a server that speaks no TLS and
@@ -4499,7 +4502,7 @@ let test_a_refused_address_leaves_no_socket () =
   for _ = 1 to 20 do
     match Spindle_client.call client `GET "http://127.0.0.1:1/nobody" with
     | Error (`Unsent _) -> ()
-    | Ok _ | Error (`Lost _ | `Redirect _) ->
+    | Ok _ | Error (`Lost _ | `Unwritable _ | `Too_large _ | `Redirect _) ->
         Alcotest.fail "nobody listening was never sent anything"
   done;
   check_int "no descriptor left behind" before (open_descriptors ())
@@ -4541,6 +4544,11 @@ let test_a_client_calls_through_the_network_it_is_given () =
   serve ~secure:false plain;
   serve ~secure:true secure;
   let net = Eio_mock.Net.make "net" in
+  Eio_mock.Net.on_getaddrinfo net
+    [
+      `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 8080) ];
+      `Return [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 443) ];
+    ];
   Eio_mock.Net.on_connect net
     [ `Run (fun () -> snd plain ~sw); `Run (fun () -> snd secure ~sw) ];
   let traced = ref [] in
@@ -4551,9 +4559,10 @@ let test_a_client_calls_through_the_network_it_is_given () =
           Format.kasprintf (fun line -> traced := !traced @ [ line ]) fmt);
     }
   in
+  (* Made inside the binding, so its resolver's fiber traces too. *)
   Eio.Fiber.with_binding (Eio.Stdenv.debug env)#traceln trace @@ fun () ->
   let client =
-    Spindle_client.create ~sw ~net ~lookup:In_memory.lookup
+    Spindle_client.create ~sw ~net
       ~mono_clock:(Eio.Stdenv.mono_clock env)
       ~authenticator ()
   in
@@ -4566,9 +4575,12 @@ let test_a_client_calls_through_the_network_it_is_given () =
     (body "http://example.com:8080/");
   check_string "and TLS over it" "secure" (body "https://localhost/");
   Alcotest.(check (list string))
-    "each to the port its URL names"
+    "each to the host and port its URL names"
     [
-      "net: connect to tcp:127.0.0.1:8080"; "net: connect to tcp:127.0.0.1:443";
+      "net: getaddrinfo ~service:8080 example.com";
+      "net: connect to tcp:127.0.0.1:8080";
+      "net: getaddrinfo ~service:443 localhost";
+      "net: connect to tcp:127.0.0.1:443";
     ]
     !traced
 
@@ -4670,15 +4682,24 @@ let test_a_client_sends_the_url_as_it_was_given () =
   Alcotest.(check (list string))
     "each target as its URL wrote it" (List.map snd urls) !targets
 
-(* A lookup that never answers is given up at the call's deadline. *)
+(* eio_posix looks a name up in a system thread no cancellation reaches, so
+   a lookup is stood in for by one that ignores its cancellation and takes
+   ten minutes: the call is still answered at its deadline. *)
 let test_a_lookup_is_bounded_by_the_call's_deadline () =
   In_memory.run @@ fun env ->
   let clock = Eio.Stdenv.mono_clock env in
   Eio.Switch.run @@ fun sw ->
   let net = Eio_mock.Net.make "net" in
-  let lookup _ ~port:_ = Eio.Fiber.await_cancel () in
+  Eio_mock.Net.on_getaddrinfo net
+    [
+      `Run
+        (fun () ->
+          Eio.Cancel.protect (fun () ->
+              Eio.Time.Mono.sleep_span clock Mtime.Span.(10 * min));
+          [ `Tcp (Eio.Net.Ipaddr.V4.loopback, 80) ]);
+    ];
   let client =
-    Spindle_client.create ~sw ~net ~lookup ~mono_clock:clock
+    Spindle_client.create ~sw ~net ~mono_clock:clock
       ~timeout:Mtime.Span.(200 * ms)
       ()
   in
@@ -4732,6 +4753,8 @@ let test_an_error_says_whether_the_request_went_out () =
     | Ok _ -> "answered"
     | Error (`Unsent _) -> "unsent"
     | Error (`Lost _) -> "lost"
+    | Error (`Unwritable _) -> "unwritable"
+    | Error (`Too_large _) -> "too large"
     | Error (`Redirect _) -> "redirect"
   in
   List.iter
@@ -4741,7 +4764,7 @@ let test_an_error_says_whether_the_request_went_out () =
       ("a scheme the client does not speak", "unsent", fun () -> went "ftp://t/");
       ("a URL with no host", "unsent", fun () -> went "http:///p");
       ( "a field the client writes itself",
-        "unsent",
+        "unwritable",
         fun () -> went ~headers:[ ("Content-Length", "2") ] "http://t/" );
       ("a connection refused", "unsent", fun () -> went "http://t/");
       ("closed after the request was read", "lost", fun () -> went "http://t/");
@@ -4754,9 +4777,9 @@ let test_an_error_says_whether_the_request_went_out () =
 
 (* An app on a loopback socket of its own, served as Spindle.Server serves one;
    the port it is on. *)
-let serve ~sw ~net ~clock ~domain_mgr ~domains
-    ?(read_clock = fun () -> Ptime.epoch) ?trusted_proxies ?proxy_header
-    ?max_body ?send_timeout ?max_connections served =
+let serve ~sw ~net ~clock ~domain_mgr ~domains ?(now = fun () -> Ptime.epoch)
+    ?trusted_proxies ?proxy_header ?max_body ?send_timeout ?max_connections
+    served =
   let socket =
     Eio.Net.listen net ~sw ~backlog:8 ~reuse_addr:true
       (`Tcp (Eio.Net.Ipaddr.V4.loopback, 0))
@@ -4767,7 +4790,7 @@ let serve ~sw ~net ~clock ~domain_mgr ~domains
     | _ -> Alcotest.fail "expected a TCP socket"
   in
   Eio.Fiber.fork_daemon ~sw (fun () ->
-      Spindle.Server.serve_on ~mono_clock:clock ~read_clock ~domain_mgr ~domains
+      Spindle.Server.serve_on ~mono_clock:clock ~now ~domain_mgr ~domains
         ?trusted_proxies ?proxy_header
         ~limits:
           (Spindle.Server.Limits.make ?max_body ?send_timeout ?max_connections
@@ -4978,7 +5001,7 @@ let test_each_wait_for_a_streamed_answer_is_bounded () =
   let listening, connect = In_memory.listen () in
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Spindle.Server.serve_on ~mono_clock:clock
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         [ listening ]
         (Spindle.Test.app [ slow ]);
@@ -5118,7 +5141,10 @@ let test_an_answer_at_the_deadline_leaves_no_socket_open () =
     (match got with
     | Ok `OK -> true
     | Error (`Lost (`Timeout, _)) -> true
-    | Ok _ | Error (`Lost _ | `Unsent _ | `Redirect _) -> false);
+    | Ok _
+    | Error (`Lost _ | `Unsent _ | `Unwritable _ | `Too_large _ | `Redirect _)
+      ->
+        false);
   check_int "and no socket is left open" before (open_sockets ())
 
 let call_on ~net ~clock ~port ?(headers = []) ?body meth path =
@@ -5236,7 +5262,7 @@ let test_a_limit_out_of_range_is_refused () =
     Spindle.Server.serve_on
       ~domain_mgr:(Eio.Stdenv.domain_mgr env)
       ~mono_clock:(Eio.Stdenv.mono_clock env)
-      ~read_clock:(fun () -> Ptime.epoch)
+      ~now:(fun () -> Ptime.epoch)
       ?domains ?trusted_proxies ~limits:Spindle.Server.Limits.default ~stop
       [ socket ] (Spindle.Test.app [])
   in
@@ -5585,7 +5611,7 @@ let test_an_ipv4_peer_through_the_ipv6_wildcard domains () =
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains
         ~mono_clock:(Eio.Stdenv.mono_clock env)
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~trusted_proxies:[ "127.0.0.1" ] [ socket ] (Spindle.Test.app [ who ]);
       `Stop_daemon);
   let client, _ =
@@ -5656,7 +5682,7 @@ let serve_in_memory ~sw env ?domains ?send_timeout ?max_connections served =
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Spindle.Server.serve_on
         ~mono_clock:(Eio.Stdenv.mono_clock env)
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ?domains
         ~limits:(Spindle.Server.Limits.make ?send_timeout ?max_connections ())
@@ -5691,7 +5717,7 @@ let test_a_drain_that_runs_out_ends_on_time domains () =
   let listening, connect = In_memory.listen () in
   Eio.Fiber.fork ~sw (fun () ->
       Spindle.Server.serve_on ~mono_clock:clock
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains ~stop
         ~limits:(Spindle.Server.Limits.make ~drain ())
@@ -5745,7 +5771,7 @@ let test_a_stop_lets_answers_finish domains () =
   let started = Eio.Time.Mono.now clock in
   Eio.Fiber.fork ~sw (fun () ->
       Spindle.Server.serve_on ~mono_clock:clock
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains ~stop
         ~limits:(Spindle.Server.Limits.make ~drain:Mtime.Span.(2 * s) ())
@@ -5805,7 +5831,7 @@ let test_a_stop_lets_a_stream_of_known_length_finish domains () =
   let started = Eio.Time.Mono.now clock in
   Eio.Fiber.fork ~sw (fun () ->
       Spindle.Server.serve_on ~mono_clock:clock
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains ~stop
         ~limits:(Spindle.Server.Limits.make ~drain:Mtime.Span.(2 * s) ())
@@ -5982,7 +6008,7 @@ let test_a_failed_accept_is_not_the_servers_end domains () =
   Eio.Fiber.fork_daemon ~sw (fun () ->
       Spindle.Server.serve_on
         ~mono_clock:(Eio.Stdenv.mono_clock env)
-        ~read_clock:(fun () -> Ptime.epoch)
+        ~now:(fun () -> Ptime.epoch)
         ~domain_mgr:(Eio.Stdenv.domain_mgr env)
         ~domains
         ~limits:(Spindle.Server.Limits.make ~max_connections:1 ())
@@ -6022,7 +6048,7 @@ let served_on ~sw ~net ~env ~domains host =
           ~domain_mgr:(Eio.Stdenv.domain_mgr env)
           ~domains
           ~mono_clock:(Eio.Stdenv.mono_clock env)
-          ~read_clock:(fun () -> Ptime.epoch)
+          ~now:(fun () -> Ptime.epoch)
           ~port ?host
           ~ready:(fun where -> Eio.Promise.resolve tell where)
           (Spindle.Test.app [ hello ])
@@ -6091,7 +6117,7 @@ let refused_to_listen ~sw ~env ?host port =
       ~domain_mgr:(Eio.Stdenv.domain_mgr env)
       ~domains:1
       ~mono_clock:(Eio.Stdenv.mono_clock env)
-      ~read_clock:(fun () -> Ptime.epoch)
+      ~now:(fun () -> Ptime.epoch)
       ~port ?host
       ~ready:(fun where -> Alcotest.failf "listening on %s" where)
       (Spindle.Test.app [ hello ])
@@ -6285,7 +6311,7 @@ let test_run_checks_its_limits_before_it_binds () =
       ~domain_mgr:(Eio.Stdenv.domain_mgr env)
       ~domains:1
       ~mono_clock:(Eio.Stdenv.mono_clock env)
-      ~read_clock:(fun () -> Ptime.epoch)
+      ~now:(fun () -> Ptime.epoch)
       ~port ~host:"127.0.0.1"
       ~limits:(Spindle.Server.Limits.make ~max_connections:0 ())
       ~ready:(fun where -> Alcotest.failf "ready on %s" where)
@@ -6551,7 +6577,7 @@ let test_a_jumping_clock_moves_no_duration domains () =
     ~out:(fun l -> lines := l :: !lines)
     ();
   let hour = ref Ptime.epoch in
-  let read_clock () =
+  let now () =
     hour := Spindle_http.Instant.add !hour Mtime.Span.hour;
     !hour
   in
@@ -6560,7 +6586,7 @@ let test_a_jumping_clock_moves_no_duration domains () =
       ~domain_mgr:(Eio.Stdenv.domain_mgr env)
       ~domains
       ~clock:(Eio.Stdenv.mono_clock env)
-      ~read_clock
+      ~now
       (Spindle.Test.app [ hello ])
   in
   let r =
@@ -6612,7 +6638,7 @@ let test_https_is_never_spoken_as_plain_http domains () =
   with
   | Error (`Unsent _) -> ()
   | Error (`Lost (`Timeout, m)) when contains ~sub:"no answer within" m -> ()
-  | Error (`Lost _ | `Redirect _) ->
+  | Error (`Lost _ | `Unwritable _ | `Too_large _ | `Redirect _) ->
       Alcotest.fail "a request went out before its handshake"
   | Ok _ -> Alcotest.fail "an https call was answered in the clear"
 
@@ -6856,7 +6882,7 @@ let domains_answering env ?domains ?(also = ignore) ~expect () =
       Eio.Domain_manager.run domain_mgr (fun () ->
           Spindle.Server.serve_on
             ~mono_clock:(Eio.Stdenv.mono_clock env)
-            ~read_clock:(fun () -> Ptime.epoch)
+            ~now:(fun () -> Ptime.epoch)
             ~domain_mgr ?domains [ socket ]
             (Spindle.Test.app [ where ]));
       `Stop_daemon);
@@ -8218,7 +8244,7 @@ let test_a_file_replaced_before_its_body_sends_nothing () =
   let a = files root in
   let response, _ =
     Spindle.App.handle a
-      (Spindle.Request.make ~read_clock:(fun () -> Ptime.epoch) `GET "/a.txt")
+      (Spindle.Request.make ~now:(fun () -> Ptime.epoch) `GET "/a.txt")
       ~body:
         {
           Spindle.Body.whole =
@@ -8932,9 +8958,7 @@ let test_a_route_answers_the_status_it_chose () =
   (* The server sends what the endpoint said and says whose bug it is. *)
   let response, answered =
     Spindle.App.handle a
-      (Spindle.Request.make
-         ~read_clock:(fun () -> Ptime.epoch)
-         `PUT "/users/stray")
+      (Spindle.Request.make ~now:(fun () -> Ptime.epoch) `PUT "/users/stray")
       ~body:
         {
           Spindle.Body.whole =

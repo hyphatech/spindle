@@ -100,7 +100,7 @@ let error_to_string : [< error ] -> string = function
       Printf.sprintf "closed, %d: %s" (code_to_int code) reason
   | `Lost (_, m) -> "lost: " ^ m
   | `Undecodable m -> "a message that could not be read: " ^ m
-  | `Unwritable m -> "a message that could not be written: " ^ m
+  | `Unwritable m -> "could not be written: " ^ m
 
 type data = Text_data of string | Binary_data of string
 
@@ -186,7 +186,7 @@ let write t opcode payload =
       | Some key when String.length key <> mask_bytes ->
           let e =
             Lost
-              ( `Request,
+              ( `Closed,
                 Printf.sprintf "a mask of %d bytes, where a frame takes %d"
                   (String.length key) mask_bytes )
           in
