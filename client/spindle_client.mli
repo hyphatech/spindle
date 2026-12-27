@@ -93,6 +93,7 @@ val create :
   ?per_host:int ->
   ?idle_timeout:Mtime.Span.t ->
   ?authenticator:X509.Authenticator.t ->
+  ?certificates:Tls.Config.own_cert ->
   unit ->
   t
 (** [sw] is the application's and never a request's: where the domain that made
@@ -114,7 +115,9 @@ val create :
     limits, so a server closing in the instant a request is written is rare.
     [authenticator] is what a server's certificate is checked against, the
     system's trust store unless given: a test gives one that trusts a
-    certificate it made. *)
+    certificate it made. [certificates] is the client's own (none), shown to
+    every server that asks for one, a redirect's among them: a client that has
+    one calls only who is to know it, or follows no redirects. *)
 
 val run :
   ?timeout:Mtime.Span.t ->
@@ -126,6 +129,7 @@ val run :
   ?per_host:int ->
   ?idle_timeout:Mtime.Span.t ->
   ?authenticator:X509.Authenticator.t ->
+  ?certificates:Tls.Config.own_cert ->
   < net : _ Eio.Net.t ; mono_clock : _ Eio.Time.Mono.t ; .. > ->
   (t -> 'a) ->
   'a

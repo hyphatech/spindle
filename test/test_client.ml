@@ -211,19 +211,19 @@ let on_hosts hosts f =
   check_closed net
 
 let client ~sw ?timeout ?connect_timeout ?redirects ?user_agent ?max_body
-    ?(authenticator = trusting) ?(lookup_by = lookup) net =
+    ?(authenticator = trusting) ?certificates ?(lookup_by = lookup) net =
   Spindle_client.create ~sw
     ~net:(Eio.Resource.T (net, Eio.Net.Pi.network (module Hosts)))
     ~mono_clock:net.clock ?timeout ?connect_timeout ?redirects ?user_agent
-    ?max_body ~authenticator ~lookup:(lookup_by net) ()
+    ?max_body ~authenticator ?certificates ~lookup:(lookup_by net) ()
 
 let with_client ?timeout ?connect_timeout ?redirects ?user_agent ?max_body
-    ?authenticator ?lookup_by hosts f =
+    ?authenticator ?certificates ?lookup_by hosts f =
   on_hosts hosts @@ fun net ->
   Eio.Switch.run @@ fun sw ->
   f net
     (client ~sw ?timeout ?connect_timeout ?redirects ?user_agent ?max_body
-       ?authenticator ?lookup_by net);
+       ?authenticator ?certificates ?lookup_by net);
   check_closed net
 
 (* A host that speaks TLS before [answering], as an https URL's does. *)
@@ -441,6 +441,53 @@ let test_each_failure_has_its_reason () =
       ("http://ok.test/", [], "answered 200");
       ("https://good.test/", [], "answered 200");
     ]
+
+(* A server that asks who is calling: it is told by the certificate the client
+   was given, and by a client given none, nothing. *)
+let test_a_server_is_shown_the_clients_certificate () =
+  let signer = authority "signer" in
+  let leaf ?(extensions = X509.Extension.empty) name =
+    let key = X509.Private_key.generate `P256 in
+    let certificate =
+      signed ~by:(signer.key, signer.name) ~until:later ~extensions
+        (request key (common name))
+    in
+    ([ certificate ], key)
+  in
+  let ours = leaf "client" and shown = ref [] in
+  let config =
+    let asks_and_accepts : X509.Authenticator.t =
+     fun ?ip:_ ~host:_ chain ->
+      shown := chain :: !shown;
+      Ok None
+    in
+    let its =
+      leaf "asks.test"
+        ~extensions:
+          (X509.Extension.singleton Subject_alt_name
+             (false, X509.General_name.singleton DNS [ "asks.test" ]))
+    in
+    match
+      Tls.Config.server ~authenticator:asks_and_accepts
+        ~certificates:(`Single its) ()
+    with
+    | Ok config -> config
+    | Error (`Msg m) -> Alcotest.fail m
+  in
+  let shows ?certificates words expected =
+    shown := [];
+    with_client ?certificates
+      [ host "asks.test" (over_tls ~config (fun _ -> reply 200 "ok")) ]
+    @@ fun _ client ->
+    check_string words "answered 200"
+      (outcome (Spindle_client.call client `GET "https://asks.test/"));
+    Alcotest.(check (list (list string)))
+      words expected
+      (List.map (List.map X509.Certificate.encode_der) !shown)
+  in
+  shows "its own" ~certificates:(`Single ours)
+    [ List.map X509.Certificate.encode_der (fst ours) ];
+  shows "none" [ [] ]
 
 (* A line of a log, not the certificate printed whole. *)
 let test_a_certificate_is_refused_in_a_line () =
@@ -1585,6 +1632,8 @@ let () =
       ( "errors",
         [
           case "each failure has its reason" test_each_failure_has_its_reason;
+          case "a server is shown the client's certificate"
+            test_a_server_is_shown_the_clients_certificate;
           case "a certificate is refused in a line"
             test_a_certificate_is_refused_in_a_line;
           case "a failure to connect is said in a line"

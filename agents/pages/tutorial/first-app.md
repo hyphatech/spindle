@@ -23,7 +23,7 @@ cd hello
 `dune-project` marks the folder as a dune project:
 
 ```lisp title="dune-project"
-(lang dune 3.18)
+(lang dune 3.19)
 ```
 
 `bin/dune` builds a program named `main` that uses Spindle and Eio's event

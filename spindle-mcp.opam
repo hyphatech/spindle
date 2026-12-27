@@ -10,7 +10,7 @@ license: "MIT"
 homepage: "https://github.com/hyphatech/spindle"
 bug-reports: "https://github.com/hyphatech/spindle/issues"
 depends: [
-  "dune" {>= "3.18"}
+  "dune" {>= "3.19"}
   "ocaml" {>= "5.5"}
   "spindle" {= version}
   "spindle-http" {= version}

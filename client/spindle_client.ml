@@ -164,7 +164,7 @@ let timed_out span =
 (* Four times what the server allows a request's head. *)
 let max_head = 65_536
 
-let tls ~authenticator =
+let tls ~authenticator ~certificates =
   (* TLS needs a seeded generator and says so only at run time. Idempotent. *)
   Mirage_crypto_rng_unix.use_default ();
   match
@@ -174,7 +174,7 @@ let tls ~authenticator =
   with
   | Error (`Msg m) -> Error ("no usable certificate store: " ^ m)
   | Ok authenticator -> (
-      match Tls.Config.client ~authenticator () with
+      match Tls.Config.client ~authenticator ?certificates () with
       | Error (`Msg m) -> Error ("cannot configure TLS: " ^ m)
       | Ok config -> Ok config)
 
@@ -201,13 +201,13 @@ let not_followed fmt = Printf.ksprintf (fun m -> raise (Not_followed m)) fmt
 let create ~sw ~net ~mono_clock:clock ?(timeout = Mtime.Span.(30 * s))
     ?connect_timeout ?(redirects = 10) ?user_agent ?lookup
     ?(max_body = 16_777_216) ?(per_host = 4)
-    ?(idle_timeout = Mtime.Span.(15 * s)) ?authenticator () =
+    ?(idle_timeout = Mtime.Span.(15 * s)) ?authenticator ?certificates () =
   {
     sw;
     net :> [ `Generic ] Eio.Net.ty Eio.Resource.t;
     lookup =
       (match lookup with Some lookup -> lookup | None -> net_lookup ~sw net);
-    tls = tls ~authenticator;
+    tls = tls ~authenticator ~certificates;
     clock :> Eio.Time.Mono.ty Eio.Resource.t;
     timeout;
     connect_timeout;
@@ -224,13 +224,13 @@ let create ~sw ~net ~mono_clock:clock ?(timeout = Mtime.Span.(30 * s))
    ending it closes what was kept. *)
 let run ?timeout ?connect_timeout ?redirects ?user_agent
     ?(lookup = system_lookup) ?max_body ?per_host ?idle_timeout ?authenticator
-    env f =
+    ?certificates env f =
   Eio.Switch.run @@ fun sw ->
   f
     (create ~sw ~net:(Eio.Stdenv.net env)
        ~mono_clock:(Eio.Stdenv.mono_clock env)
        ?timeout ?connect_timeout ?redirects ?user_agent ~lookup ?max_body
-       ?per_host ?idle_timeout ?authenticator ())
+       ?per_host ?idle_timeout ?authenticator ?certificates ())
 
 let idle_connections t = Domain.DLS.get t.idle
 
