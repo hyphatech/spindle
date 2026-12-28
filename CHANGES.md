@@ -1,5 +1,13 @@
 # Changes
 
+## 0.18.2 (2026-12-27)
+
+- `~certificates` gives a client, made by `Spindle_client.create` or `run`, a
+  certificate of its own, for a server that asks who is calling (mutual TLS).
+- It builds with x509 1.3, and tells a certificate that was revoked, or whose
+  signer's has expired, from one signed by no authority trusted.
+- Dune 3.19 or later is needed to build it, where 3.18 was.
+
 ## 0.18.1 (2026-12-15)
 
 - The client reads a body in pieces of up to 64 KiB, where it read 4 KiB at a

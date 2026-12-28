@@ -164,7 +164,7 @@ let timed_out span =
 (* Four times what the server allows a request's head. *)
 let max_head = 65_536
 
-let tls ~authenticator =
+let tls ~authenticator ~certificates =
   (* TLS needs a seeded generator and says so only at run time. Idempotent. *)
   Mirage_crypto_rng_unix.use_default ();
   match
@@ -174,7 +174,7 @@ let tls ~authenticator =
   with
   | Error (`Msg m) -> Error ("no usable certificate store: " ^ m)
   | Ok authenticator -> (
-      match Tls.Config.client ~authenticator () with
+      match Tls.Config.client ~authenticator ?certificates () with
       | Error (`Msg m) -> Error ("cannot configure TLS: " ^ m)
       | Ok config -> Ok config)
 
@@ -201,13 +201,13 @@ let not_followed fmt = Printf.ksprintf (fun m -> raise (Not_followed m)) fmt
 let create ~sw ~net ~mono_clock:clock ?(timeout = Mtime.Span.(30 * s))
     ?connect_timeout ?(redirects = 10) ?user_agent ?lookup
     ?(max_body = 16_777_216) ?(per_host = 4)
-    ?(idle_timeout = Mtime.Span.(15 * s)) ?authenticator () =
+    ?(idle_timeout = Mtime.Span.(15 * s)) ?authenticator ?certificates () =
   {
     sw;
     net :> [ `Generic ] Eio.Net.ty Eio.Resource.t;
     lookup =
       (match lookup with Some lookup -> lookup | None -> net_lookup ~sw net);
-    tls = tls ~authenticator;
+    tls = tls ~authenticator ~certificates;
     clock :> Eio.Time.Mono.ty Eio.Resource.t;
     timeout;
     connect_timeout;
@@ -224,13 +224,13 @@ let create ~sw ~net ~mono_clock:clock ?(timeout = Mtime.Span.(30 * s))
    ending it closes what was kept. *)
 let run ?timeout ?connect_timeout ?redirects ?user_agent
     ?(lookup = system_lookup) ?max_body ?per_host ?idle_timeout ?authenticator
-    env f =
+    ?certificates env f =
   Eio.Switch.run @@ fun sw ->
   f
     (create ~sw ~net:(Eio.Stdenv.net env)
        ~mono_clock:(Eio.Stdenv.mono_clock env)
        ?timeout ?connect_timeout ?redirects ?user_agent ~lookup ?max_body
-       ?per_host ?idle_timeout ?authenticator ())
+       ?per_host ?idle_timeout ?authenticator ?certificates ())
 
 let idle_connections t = Domain.DLS.get t.idle
 
@@ -543,19 +543,30 @@ let addresses t target =
       | Ok addresses -> interleaved addresses
       | Error m -> cannot_send `Lookup "%s: %s" target.host m)
 
-(* X509's own words print the whole certificate. *)
-let certificate_error_to_string : X509.Validation.validation_error -> string =
+(* X509's own words print the whole certificate. Its validation errors have the
+   chain's among them from 1.3 on, and before it [`InvalidChain] for them all. *)
+let certificate_error_to_string :
+    [< X509.Validation.validation_error | X509.Validation.chain_error ] ->
+    string =
+  let valid_alone c =
+    let from, until = X509.Certificate.validity c in
+    Format.asprintf "is valid from %a to %a alone"
+      (Ptime.pp_rfc3339 ~tz_offset_s:0 ())
+      from
+      (Ptime.pp_rfc3339 ~tz_offset_s:0 ())
+      until
+  in
   function
-  | `LeafCertificateExpired (c, _) ->
-      let from, until = X509.Certificate.validity c in
-      Format.asprintf "its certificate is valid from %a to %a alone"
-        (Ptime.pp_rfc3339 ~tz_offset_s:0 ())
-        from
-        (Ptime.pp_rfc3339 ~tz_offset_s:0 ())
-        until
+  | `LeafCertificateExpired (c, _) -> "its certificate " ^ valid_alone c
+  | `IntermediateCertificateExpired (c, _) ->
+      "the certificate that signs its own " ^ valid_alone c
   | `LeafInvalidName _ | `LeafInvalidIP _ -> "its certificate is another host's"
-  | `InvalidChain | `EmptyCertificateChain ->
+  | `InvalidChain | `EmptyCertificateChain | `NoTrustAnchor _
+  | `ChainIssuerSubjectMismatch _ | `ChainAuthorityKeyIdSubjectKeyIdMismatch _
+  | `ChainInvalidPathlen _ | `IntermediateInvalidVersion _
+  | `IntermediateInvalidExtensions _ ->
       "its certificate is signed by no authority trusted here"
+  | `Revoked _ -> "its certificate was revoked"
   | `InvalidFingerprint _ -> "its certificate is not the one trusted here"
   | `LeafInvalidVersion _ | `LeafInvalidExtensions _ ->
       "its certificate is none a server may use"
